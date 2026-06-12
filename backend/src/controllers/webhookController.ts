@@ -104,16 +104,20 @@ export const handleElevenLabsWebhook = async (req: Request, res: Response): Prom
       ['BARRIERX_INFO_GATHERING', 'LOST_DEAL_QUESTIONNAIRE', 'INACTIVITY_CHECK'].includes(dynamicCallType);
     const isNlWorkflowCall = agentId === config.elevenlabs.nlWorkflowAgentId ||
       dynamicCallType === 'NL_WORKFLOW';
+    const isRexCall = agentId === config.elevenlabs.rexAgentId ||
+      dynamicCallType === 'REX';
 
     const callType = isBarrierXInfoCall
       ? 'BARRIERX_INFO_GATHERING'
       : isNlWorkflowCall
         ? 'NL_WORKFLOW'
-        : isPreMeetingCall
-          ? 'PRE-MEETING'
-          : isPostMeetingCall
-            ? 'POST-MEETING'
-            : 'UNKNOWN';
+        : isRexCall
+          ? 'REX'
+          : isPreMeetingCall
+            ? 'PRE-MEETING'
+            : isPostMeetingCall
+              ? 'POST-MEETING'
+              : 'UNKNOWN';
 
     console.log(`📋 Type: ${type}`);
     console.log(`📋 Call Type: ${callType} 🎯`);

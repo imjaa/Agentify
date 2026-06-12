@@ -10,6 +10,7 @@ import userRoutes from './routes/userRoutes';
 import loggingRoutes from './routes/loggingRoutes';
 import dealRoutes from './routes/dealRoutes';
 import externalLogsRoutes from './routes/externalLogsRoutes';
+import externalCallsRoutes from './routes/externalCallsRoutes';
 import workflowRoutes from './routes/workflowRoutes';
 import billingRoutes from './routes/billingRoutes';
 import adminUserRoutes from './routes/adminUserRoutes';
@@ -61,6 +62,7 @@ app.use('/api/admin/users', adminUserRoutes); // SUPER_ADMIN platform user manag
 
 // External API routes (service-to-service)
 app.use('/api/external/v1/logs', externalLogsRoutes);
+app.use('/api/external/v1/calls', externalCallsRoutes);
 
 // --- API Documentation (Swagger UI) with custom login gate ---
 const docsDir = path.join(__dirname, '../../docs');
