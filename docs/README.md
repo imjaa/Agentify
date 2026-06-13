@@ -1,10 +1,10 @@
 # AgentX API Documentation
 
-Interactive API documentation for the AgentX Logs API, built with Swagger UI and OpenAPI 3.0.
+Interactive API documentation for the AgentX external APIs, built with Swagger UI and OpenAPI 3.0.
 
 ## Contents
 
-- `openapi.yaml` - OpenAPI 3.0 specification for the Logs API
+- `openapi.yaml` - Complete OpenAPI 3.0 specification for both Logs API and Calls API
 - `index.html` - Swagger UI interface for browsing and testing endpoints
 
 ## Viewing the Documentation
@@ -23,35 +23,37 @@ Open `index.html` directly in a browser. Note that the spec URL (`/docs/openapi.
 
 ## API Overview
 
-The Logs API provides external read access to AgentX system logs via API key authentication.
+### Logs API
 
-### Authentication
+External read access to AgentX system logs via API key authentication.
 
-All endpoints require an `X-API-Key` header:
+#### Authentication
+
+All endpoints require an `X-API-Key` header with `logs:read` scope:
 
 ```http
 X-API-Key: your_api_key
 ```
 
-Use `GET /test` to verify your API key is valid.
+Use `GET /logs/test` to verify your API key is valid.
 
-### Available Endpoints
+#### Available Endpoints
 
 | Endpoint | Description |
 |---|---|
-| `GET /test` | Test API key authentication |
-| `GET /users/{userId}/activity` | User activity logs (login, logout, etc.) |
-| `GET /users/{userId}/calls` | Voice call and conversation logs |
-| `GET /users/{userId}/crm-actions` | CRM operation logs (create deal, contact, note) |
-| `GET /users/{userId}/webhooks` | Webhook event logs |
-| `GET /users/{userId}/scheduler` | Scheduler and job execution logs |
-| `GET /users/{userId}/errors` | Application error logs |
-| `GET /users/{userId}/sms` | SMS notification logs |
-| `GET /users/{userId}/all` | All log types in a single request |
+| `GET /logs/test` | Test API key authentication |
+| `GET /logs/users/{userId}/activity` | User activity logs (login, logout, etc.) |
+| `GET /logs/users/{userId}/calls` | Voice call and conversation logs |
+| `GET /logs/users/{userId}/crm-actions` | CRM operation logs (create deal, contact, note) |
+| `GET /logs/users/{userId}/webhooks` | Webhook event logs |
+| `GET /logs/users/{userId}/scheduler` | Scheduler and job execution logs |
+| `GET /logs/users/{userId}/errors` | Application error logs |
+| `GET /logs/users/{userId}/sms` | SMS notification logs |
+| `GET /logs/users/{userId}/all` | All log types in a single request |
 
 **Note:** `userId` refers to the **BarrierX User ID** in all endpoints.
 
-### Common Query Parameters
+#### Common Query Parameters
 
 All log endpoints support:
 
@@ -62,12 +64,22 @@ All log endpoints support:
 
 Each endpoint also has type-specific filters (e.g., `callType`, `severity`, `status`).
 
+### Calls API
+
+Trigger AI voice calls via the REX agent. Requires `calls:write` scope.
+
+#### Available Endpoints
+
+| Endpoint | Description |
+|---|---|
+| `POST /calls` | Trigger an AI voice call |
+
 ## Servers
 
 | Environment | URL |
 |---|---|
-| Development | `http://localhost:4000/api/external/v1/logs` |
-| Production | `https://agentx-backend-swg5i.ondigitalocean.app/api/external/v1/logs` |
+| Development | `http://localhost:4000/api/external/v1/` |
+| Production | `https://agentx-backend-swg5i.ondigitalocean.app/api/external/v1/` |
 
 ## Updating the Spec
 
