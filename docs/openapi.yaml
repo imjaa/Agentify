@@ -93,6 +93,7 @@ components:
         - tenantId
         - timezone
         - utcOffset
+        - barrierxUserId
       properties:
         phoneNumber:
           type: string
@@ -118,6 +119,14 @@ components:
           type: integer
           description: UTC offset in hours
           example: -5
+        barrierxUserId:
+          type: string
+          description: BarrierX User ID (required for logging and tracking)
+          example: "b7a7c13d-d164-4267-bbf1-b2f08032d2a5"
+        dealId:
+          type: string
+          description: Optional HubSpot Deal ID
+          example: "12345678"
 
     CallResponse:
       type: object
@@ -135,6 +144,56 @@ components:
             callSid:
               type: string
               description: Twilio Call SID
+
+    ExternalCallLog:
+      type: object
+      properties:
+        id:
+          type: string
+        conversationId:
+          type: string
+        callSid:
+          type: string
+        userId:
+          type: string
+        userName:
+          type: string
+        userEmail:
+          type: string
+        barrierxUserId:
+          type: string
+        tenantSlug:
+          type: string
+        dealId:
+          type: string
+        dealName:
+          type: string
+        phoneNumber:
+          type: string
+        ownerName:
+          type: string
+        status:
+          type: string
+          enum: [INITIATED, IN_PROGRESS, COMPLETED, FAILED, NO_ANSWER, CANCELLED]
+        initiatedAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+        duration:
+          type: integer
+        callSuccessful:
+          type: boolean
+        transcriptSummary:
+          type: string
+        webhookData:
+          type: object
+        dynamicVariables:
+          type: object
+        createdAt:
+          type: string
+          format: date-time
 
     User:
       type: object
@@ -755,6 +814,57 @@ paths:
         '500':
           description: Internal server error
 
+  /logs/users/{userId}/external-calls:
+    get:
+      summary: Get User External Call Logs (REX)
+      description: Retrieve external AI call logs triggered via the REX agent
+      tags:
+        - Logs API - External Calls
+      parameters:
+        - $ref: '#/components/parameters/userId'
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/startDate'
+        - $ref: '#/components/parameters/endDate'
+        - name: dealId
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [INITIATED, IN_PROGRESS, COMPLETED, FAILED, NO_ANSWER, CANCELLED]
+      responses:
+        '200':
+          description: External call logs retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  logType:
+                    type: string
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ExternalCallLog'
+                  user:
+                    $ref: '#/components/schemas/User'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+                  requestedBy:
+                    type: string
+                  timestamp:
+                    type: string
+                    format: date-time
+        '404':
+          description: User not found
+        '500':
+          description: Internal server error
+
   /logs/users/{userId}/all:
     get:
       summary: Get All User Logs (Batch)
@@ -930,6 +1040,8 @@ tags:
     description: Application errors and exceptions logs
   - name: Logs API - SMS Logs
     description: SMS notification logs sent to deal owners
+  - name: Logs API - External Calls
+    description: External AI call logs triggered via the REX agent
   - name: Logs API - Batch Operations
     description: Batch endpoints for multiple log types
   - name: Calls API

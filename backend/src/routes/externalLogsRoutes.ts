@@ -92,6 +92,14 @@ router.get(
   externalLogsController.getUserSmsLogs
 );
 
+// 8. External Calls (REX) Logs
+router.get(
+  '/users/:userId/external-calls',
+  authenticateService,
+  requireScope('logs:read'),
+  externalLogsController.getUserExternalCallLogs
+);
+
 // ============================================
 // PHASE 3: BATCH ENDPOINT
 // ============================================

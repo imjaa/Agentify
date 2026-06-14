@@ -609,3 +609,50 @@ export const getAllUserLogs = async (req: ServiceAuthRequest, res: Response): Pr
   }
 };
 
+// ============================================
+// 8. EXTERNAL CALLS (REX) LOGS
+// ============================================
+
+export const getUserExternalCallLogs = async (req: ServiceAuthRequest, res: Response): Promise<void> => {
+  try {
+    const { userId } = req.params;
+    const { dealId, status, startDate, endDate, limit = 50, offset = 0 } = req.query;
+
+    const user = await verifyUser(userId);
+    if (!user) {
+      res.status(404).json({ error: 'User not found', userId });
+      return;
+    }
+
+    // Query CallLog for REX calls only
+    const result = await loggingService.getCallLogs({
+      userEmail: user.email, // Use email for stable filtering
+      dealId: dealId as string,
+      callType: 'REX', // Filter for REX calls only
+      status: status as CallStatus,
+      startDate: startDate ? new Date(startDate as string) : undefined,
+      endDate: endDate ? new Date(endDate as string) : undefined,
+      limit: parseInt(limit as string),
+      offset: parseInt(offset as string),
+    });
+
+    res.json({
+      success: true,
+      logType: 'external_call',
+      data: result.logs,
+      user: { id: user.id, name: user.name, email: user.email },
+      pagination: {
+        total: result.total,
+        limit: parseInt(limit as string),
+        offset: parseInt(offset as string),
+        hasMore: result.total > parseInt(offset as string) + result.logs.length,
+      },
+      requestedBy: req.service?.name,
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error: any) {
+    console.error('❌ getUserExternalCallLogs error:', error);
+    res.status(500).json({ error: 'Failed to fetch external call logs', details: error.message });
+  }
+};
+
