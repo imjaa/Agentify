@@ -94,6 +94,8 @@ components:
         - timezone
         - utcOffset
         - barrierxUserId
+        - callPurpose
+        - callbackUrl
       properties:
         phoneNumber:
           type: string
@@ -105,8 +107,10 @@ components:
           example: "John Doe"
         context:
           type: string
-          description: Context text for the AI agent to use during the call
-          example: "Follow up about enterprise deal worth $50k"
+          description: |
+            Rex's reasoning - what the AI agent needs to know about the deal and why it's calling.
+            This is the "brain dump" from Rex to the voice agent.
+          example: "Champion went silent 14 days ago. Last email opened but no reply. Rex is following up to check deal status and identify blockers."
         tenantId:
           type: string
           description: Tenant ID or slug
@@ -123,10 +127,46 @@ components:
           type: string
           description: BarrierX User ID (required for logging and tracking)
           example: "b7a7c13d-d164-4267-bbf1-b2f08032d2a5"
+        callPurpose:
+          type: string
+          enum: [FOLLOW_UP, RE_ENGAGEMENT, PRE_MEETING, INFO_GATHERING]
+          description: |
+            Purpose of the call - tells the agent what tone and script to use.
+            - FOLLOW_UP: Following up on previous interaction
+            - RE_ENGAGEMENT: Re-engaging with silent champion
+            - PRE_MEETING: Preparing for upcoming meeting
+            - INFO_GATHERING: Gathering specific information
+          example: "RE_ENGAGEMENT"
+        gatheringGoals:
+          type: array
+          items:
+            type: string
+          description: |
+            Specific questions/info Rex wants answered. If provided, the agent actively steers
+            the conversation to get these answered.
+          example: 
+            - "Is the prospect still interested in the deal?"
+            - "What is blocking progress?"
+            - "When is a good time for a follow-up meeting?"
         dealId:
           type: string
-          description: Optional HubSpot Deal ID
+          description: Optional HubSpot Deal ID (nullable)
           example: "12345678"
+        escalationId:
+          type: string
+          description: Links back to Rex's escalation chain (email → call) so Rex can track the full sequence
+          example: "esc_abc123"
+        callbackUrl:
+          type: string
+          format: uri
+          description: |
+            HTTPS URL where AgentX POSTs the result when the call completes.
+            Must use HTTPS protocol.
+          example: "https://rex.barrierx.com/api/webhooks/agentx/call-complete"
+        maxDurationSeconds:
+          type: integer
+          description: Call time cap in seconds (optional, no limit if not provided)
+          example: 180
 
     CallResponse:
       type: object

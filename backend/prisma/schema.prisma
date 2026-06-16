@@ -234,7 +234,7 @@ model CallLog {
   tenantName String? // BarrierX tenant display name
 
   // Deal context
-  dealId       String
+  dealId       String?
   dealName     String
   // Meeting context — optional because NL workflow calls are not tied to a
   // meeting. Pre/post-meeting calls still populate these.
@@ -249,6 +249,14 @@ model CallLog {
   // Trigger context
   triggerSource TriggerSource
   triggerUserId String?
+
+  // REX-specific fields (external calls)
+  callPurpose         CallPurpose? // Purpose of the call (FOLLOW_UP, RE_ENGAGEMENT, etc.)
+  context             String?      @db.Text // Rex's reasoning / what agent needs to know
+  gatheringGoals      Json? // Array of specific questions/info Rex wants answered
+  escalationId        String? // Links back to Rex's escalation chain
+  callbackUrl         String? // Where to POST when call completes
+  maxDurationSeconds  Int? // Call time cap
 
   // Status & Timing
   status      CallStatus @default(INITIATED)
@@ -741,6 +749,13 @@ enum CallType {
   BARRIERX_INFO_GATHERING
   NL_WORKFLOW
   REX
+}
+
+enum CallPurpose {
+  FOLLOW_UP
+  RE_ENGAGEMENT
+  PRE_MEETING
+  INFO_GATHERING
 }
 
 enum CallStatus {

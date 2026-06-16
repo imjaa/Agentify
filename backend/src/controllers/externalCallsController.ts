@@ -14,7 +14,12 @@ export const triggerCall = async (req: ServiceAuthRequest, res: Response): Promi
       timezone, 
       utcOffset,
       barrierxUserId, 
-      dealId 
+      dealId,
+      callPurpose,
+      gatheringGoals,
+      escalationId,
+      callbackUrl,
+      maxDurationSeconds
     } = req.body;
 
     // Validate required fields
@@ -46,6 +51,45 @@ export const triggerCall = async (req: ServiceAuthRequest, res: Response): Promi
       res.status(400).json({ error: 'Bad request', message: 'barrierxUserId is required' });
       return;
     }
+    if (!callPurpose) {
+      res.status(400).json({ error: 'Bad request', message: 'callPurpose is required' });
+      return;
+    }
+    if (!callbackUrl) {
+      res.status(400).json({ error: 'Bad request', message: 'callbackUrl is required' });
+      return;
+    }
+
+    // Validate callPurpose enum
+    const validCallPurposes = ['FOLLOW_UP', 'RE_ENGAGEMENT', 'PRE_MEETING', 'INFO_GATHERING'];
+    if (!validCallPurposes.includes(callPurpose)) {
+      res.status(400).json({ 
+        error: 'Bad request', 
+        message: `callPurpose must be one of: ${validCallPurposes.join(', ')}`,
+        received: callPurpose
+      });
+      return;
+    }
+
+    // Validate callbackUrl is HTTPS
+    try {
+      const url = new URL(callbackUrl);
+      if (url.protocol !== 'https:') {
+        res.status(400).json({ 
+          error: 'Bad request', 
+          message: 'callbackUrl must use HTTPS protocol',
+          received: callbackUrl
+        });
+        return;
+      }
+    } catch (error) {
+      res.status(400).json({ 
+        error: 'Bad request', 
+        message: 'callbackUrl must be a valid URL',
+        received: callbackUrl
+      });
+      return;
+    }
 
     // Look up user by barrierxUserId
     const user = await prisma.user.findUnique({
@@ -65,6 +109,10 @@ export const triggerCall = async (req: ServiceAuthRequest, res: Response): Promi
       tenantId,
       timezone,
       utcOffset: Number(utcOffset),
+      callPurpose,
+      gatheringGoals,
+      escalationId,
+      maxDurationSeconds,
     };
 
     // Trigger the ElevenLabs call
@@ -79,7 +127,7 @@ export const triggerCall = async (req: ServiceAuthRequest, res: Response): Promi
       userEmail: user.email,
       barrierxUserId: user.barrierxUserId,
       tenantSlug: tenantId,
-      dealId: dealId || 'N/A', // Use 'N/A' if dealId is not provided
+      dealId: dealId || null, // Use null if dealId is not provided
       dealName: dealId ? `Deal ${dealId}` : 'External Call (no deal)',
       meetingId: null, // REX calls are not tied to meetings
       meetingTitle: null,
@@ -89,12 +137,16 @@ export const triggerCall = async (req: ServiceAuthRequest, res: Response): Promi
       triggerSource: 'API',
       conversationId: result.conversationId,
       callSid: result.callSid,
+      callPurpose,
+      context,
+      gatheringGoals,
+      escalationId,
+      callbackUrl,
+      maxDurationSeconds,
       dynamicVariables: {
         ...result.dynamicVariables,
         api_key_service: req.service?.name,
         api_key_id: req.service?.id,
-        context: context,
-        caller_name: callerName,
       },
     });
 

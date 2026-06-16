@@ -319,6 +319,15 @@ Timestamp: ${new Date(event_timestamp * 1000).toISOString()}
       await loggingService.updateCallLog(conversationId, completionUpdate);
     }
 
+    // ═══════════════════════════════════════════════════════════════
+    // REX CALL WEBHOOK CALLBACK
+    // ═══════════════════════════════════════════════════════════════
+    // Send callback to Rex when REX call completes
+    if (isRexCall && isEndEvent && conversationId) {
+      console.log('\n🔔 Sending REX call completion callback...');
+      await sendRexCallbackNotification(conversationId, req.body);
+    }
+
     // Log note creation as CRM action — skipped for NL workflow calls since
     // note creation itself was skipped above (handled by the write-back service).
     if (!isNlWorkflowCall && dealId && tenantSlug && hubspotOwnerId) {
@@ -2158,3 +2167,153 @@ export const handleInactivityCallback = async (req: Request, res: Response): Pro
     });
   }
 };
+
+/**
+ * Send REX Call Completion Callback
+ * POSTs call results to Rex's callbackUrl when a REX call completes
+ */
+async function sendRexCallbackNotification(conversationId: string, webhookData: any): Promise<void> {
+  try {
+    // Fetch the call log to get the callbackUrl and other REX-specific data
+    const callLog = await prisma.callLog.findFirst({
+      where: { conversationId },
+      select: {
+        id: true,
+        callbackUrl: true,
+        callPurpose: true,
+        gatheringGoals: true,
+        escalationId: true,
+        status: true,
+        duration: true,
+        callSuccessful: true,
+        transcriptSummary: true,
+        failureReason: true,
+        initiatedAt: true,
+        completedAt: true,
+        phoneNumber: true,
+        ownerName: true,
+        dealId: true,
+        barrierxUserId: true,
+      },
+    });
+
+    if (!callLog || !callLog.callbackUrl) {
+      console.log('   ⚠️  No callbackUrl found for REX call, skipping callback');
+      return;
+    }
+
+    const data = webhookData.data || {};
+    const analysis = data.analysis || {};
+    const metadata = data.metadata || {};
+
+    // Extract answers to gathering goals from transcript/analysis
+    const transcript = data.transcript || [];
+    const gatheringGoalsAnswers = extractGatheringGoalsAnswers(
+      callLog.gatheringGoals as any,
+      transcript,
+      analysis
+    );
+
+    // Build callback payload
+    const callbackPayload = {
+      conversationId: callLog.id,
+      elevenlabsConversationId: conversationId,
+      escalationId: callLog.escalationId || null,
+      callPurpose: callLog.callPurpose,
+      status: callLog.status,
+      callSuccessful: callLog.callSuccessful || false,
+      duration: callLog.duration || 0,
+      transcriptSummary: callLog.transcriptSummary || '',
+      failureReason: callLog.failureReason || null,
+      gatheringGoalsAnswers,
+      initiatedAt: callLog.initiatedAt.toISOString(),
+      completedAt: callLog.completedAt?.toISOString() || new Date().toISOString(),
+      phoneNumber: callLog.phoneNumber,
+      callerName: callLog.ownerName,
+      dealId: callLog.dealId,
+      barrierxUserId: callLog.barrierxUserId,
+      metadata: {
+        callDuration: metadata.call_duration_secs || 0,
+        terminationReason: metadata.termination_reason || '',
+        callSid: metadata.phone_call?.call_sid || '',
+      },
+    };
+
+    console.log(`   📤 Posting callback to: ${callLog.callbackUrl}`);
+
+    // POST to Rex's callback URL
+    const axios = (await import('axios')).default;
+    const response = await axios.post(callLog.callbackUrl, callbackPayload, {
+      headers: {
+        'Content-Type': 'application/json',
+        'User-Agent': 'AgentX-Webhook/1.0',
+      },
+      timeout: 10000, // 10 second timeout
+    });
+
+    console.log(`   ✅ Callback sent successfully (${response.status})`);
+
+    // Log successful callback
+    await loggingService.logActivity({
+      activityType: 'WEBHOOK_RECEIVED',
+      status: 'SUCCESS',
+      conversationId,
+      metadata: {
+        webhookSent: true,
+        callbackUrl: callLog.callbackUrl,
+        responseStatus: response.status,
+        escalationId: callLog.escalationId,
+      },
+    });
+
+  } catch (error: any) {
+    console.error('   ❌ Failed to send REX callback:', error.message);
+
+    // Log callback failure
+    await loggingService.logError({
+      errorType: 'EXTERNAL_SERVICE',
+      severity: 'HIGH',
+      source: 'webhookController.sendRexCallbackNotification',
+      message: error.message || 'Failed to send REX callback',
+      stack: error.stack,
+      requestData: {
+        conversationId,
+        callbackUrl: error.config?.url,
+      },
+    });
+  }
+}
+
+/**
+ * Extract answers to gathering goals from transcript and analysis
+ */
+function extractGatheringGoalsAnswers(
+  gatheringGoals: any,
+  transcript: any[],
+  analysis: any
+): Record<string, string> | null {
+  if (!gatheringGoals || (Array.isArray(gatheringGoals) && gatheringGoals.length === 0)) {
+    return null;
+  }
+
+  const goals = Array.isArray(gatheringGoals) ? gatheringGoals : [];
+  
+  // Try to extract from data_collection if available
+  const dataCollection = analysis.data_collection || {};
+  
+  const answers: Record<string, string> = {};
+
+  // Simple extraction: map gathering goals to data collection fields or transcript
+  goals.forEach((goal: string, index: number) => {
+    const key = `goal_${index + 1}`;
+    
+    // Check if there's a matching field in data_collection
+    const answer = dataCollection[`gathering_goal_${index + 1}`] || 
+                   dataCollection[goal.toLowerCase().replace(/\s+/g, '_')] ||
+                   'Not explicitly answered in call';
+    
+    answers[key] = answer;
+  });
+
+  return answers;
+}
