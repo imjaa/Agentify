@@ -1,12 +1,21 @@
 openapi: 3.0.0
 info:
-  title: AgentX Logs API
+  title: AgentX External API
   description: |
-    External API for accessing user logs via API key authentication
+    Complete external API for AgentX - including logs access and AI voice calls
+    
+    ## Logs API
+    External read access to user logs via API key authentication with `logs:read` scope.
     
     **Important Notice:**
-    - `userId` refers to the **BarrierX User ID** throughout all endpoints
+    - `userId` refers to the **BarrierX User ID** throughout all log endpoints
     - Ensure you use the correct BarrierX User ID when making requests
+    
+    ## Calls API
+    Trigger AI voice calls via the REX agent. Requires `calls:write` scope.
+    
+    ## Authentication
+    All endpoints require an `X-API-Key` header with a valid service API key and appropriate scopes.
 
   version: 1.0.0
   contact:
@@ -14,9 +23,9 @@ info:
     email: tami@barrierx.com
 
 servers:
-  - url: http://localhost:4000/api/external/v1/logs
+  - url: http://localhost:4000/api/external/v1
     description: Development server
-  - url: https://agentx-backend-swg5i.ondigitalocean.app/api/external/v1/logs
+  - url: https://agentx-backend-swg5i.ondigitalocean.app/api/external/v1
     description: Production server
 
 security:
@@ -75,6 +84,117 @@ components:
       description: End date filter (ISO 8601 format)
 
   schemas:
+    CallRequest:
+      type: object
+      required:
+        - phoneNumber
+        - callerName
+        - context
+        - tenantId
+        - timezone
+        - utcOffset
+        - barrierxUserId
+      properties:
+        phoneNumber:
+          type: string
+          description: Phone number to call (E.164 format recommended)
+          example: "+14155551234"
+        callerName:
+          type: string
+          description: Name of the person to call
+          example: "John Doe"
+        context:
+          type: string
+          description: Context text for the AI agent to use during the call
+          example: "Follow up about enterprise deal worth $50k"
+        tenantId:
+          type: string
+          description: Tenant ID or slug
+          example: "acme-corp"
+        timezone:
+          type: string
+          description: IANA timezone of the caller
+          example: "America/New_York"
+        utcOffset:
+          type: integer
+          description: UTC offset in hours
+          example: -5
+        barrierxUserId:
+          type: string
+          description: BarrierX User ID (required for logging and tracking)
+          example: "b7a7c13d-d164-4267-bbf1-b2f08032d2a5"
+        dealId:
+          type: string
+          description: Optional HubSpot Deal ID
+          example: "12345678"
+
+    CallResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          type: object
+          properties:
+            conversationId:
+              type: string
+              description: ElevenLabs conversation ID
+            callSid:
+              type: string
+              description: Twilio Call SID
+
+    ExternalCallLog:
+      type: object
+      properties:
+        id:
+          type: string
+        conversationId:
+          type: string
+        callSid:
+          type: string
+        userId:
+          type: string
+        userName:
+          type: string
+        userEmail:
+          type: string
+        barrierxUserId:
+          type: string
+        tenantSlug:
+          type: string
+        dealId:
+          type: string
+        dealName:
+          type: string
+        phoneNumber:
+          type: string
+        ownerName:
+          type: string
+        status:
+          type: string
+          enum: [INITIATED, IN_PROGRESS, COMPLETED, FAILED, NO_ANSWER, CANCELLED]
+        initiatedAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+        duration:
+          type: integer
+        callSuccessful:
+          type: boolean
+        transcriptSummary:
+          type: string
+        webhookData:
+          type: object
+        dynamicVariables:
+          type: object
+        createdAt:
+          type: string
+          format: date-time
+
     User:
       type: object
       properties:
@@ -282,12 +402,12 @@ components:
           type: string
 
 paths:
-  /test:
+  /logs/test:
     get:
       summary: Test API Key Authentication
       description: Verify that your API key is working correctly
       tags:
-        - Authentication
+        - Logs API - Authentication
       responses:
         '200':
           description: API key is valid
@@ -314,12 +434,12 @@ paths:
         '403':
           description: Forbidden - Insufficient scopes
 
-  /users/{userId}/activity:
+  /logs/users/{userId}/activity:
     get:
       summary: Get User Activity Logs
       description: Retrieve activity logs for a specific user
       tags:
-        - Activity Logs
+        - Logs API - Activity Logs
       parameters:
         - $ref: '#/components/parameters/userId'
         - $ref: '#/components/parameters/limit'
@@ -370,12 +490,12 @@ paths:
         '500':
           description: Internal server error
 
-  /users/{userId}/calls:
+  /logs/users/{userId}/calls:
     get:
       summary: Get User Call Logs
       description: Retrieve call logs for a specific user
       tags:
-        - Call Logs
+        - Logs API - Call Logs
       parameters:
         - $ref: '#/components/parameters/userId'
         - $ref: '#/components/parameters/limit'
@@ -426,12 +546,12 @@ paths:
         '500':
           description: Internal server error
 
-  /users/{userId}/crm-actions:
+  /logs/users/{userId}/crm-actions:
     get:
       summary: Get User CRM Action Logs
       description: Retrieve CRM action logs for a specific user
       tags:
-        - CRM Action Logs
+        - Logs API - CRM Action Logs
       parameters:
         - $ref: '#/components/parameters/userId'
         - $ref: '#/components/parameters/limit'
@@ -486,12 +606,12 @@ paths:
         '500':
           description: Internal server error
 
-  /users/{userId}/webhooks:
+  /logs/users/{userId}/webhooks:
     get:
       summary: Get User Webhook Logs
       description: Retrieve webhook logs for a specific user's conversations
       tags:
-        - Webhook Logs
+        - Logs API - Webhook Logs
       parameters:
         - $ref: '#/components/parameters/userId'
         - $ref: '#/components/parameters/limit'
@@ -539,12 +659,12 @@ paths:
         '500':
           description: Internal server error
 
-  /users/{userId}/scheduler:
+  /logs/users/{userId}/scheduler:
     get:
       summary: Get Scheduler Logs
       description: Retrieve scheduler/job logs (system-wide, not user-specific)
       tags:
-        - Scheduler Logs
+        - Logs API - Scheduler Logs
       parameters:
         - $ref: '#/components/parameters/userId'
         - $ref: '#/components/parameters/limit'
@@ -591,12 +711,12 @@ paths:
         '500':
           description: Internal server error
 
-  /users/{userId}/errors:
+  /logs/users/{userId}/errors:
     get:
       summary: Get User Error Logs
       description: Retrieve error logs for a specific user
       tags:
-        - Error Logs
+        - Logs API - Error Logs
       parameters:
         - $ref: '#/components/parameters/userId'
         - $ref: '#/components/parameters/limit'
@@ -643,12 +763,12 @@ paths:
         '500':
           description: Internal server error
 
-  /users/{userId}/sms:
+  /logs/users/{userId}/sms:
     get:
       summary: Get User SMS Logs
       description: Retrieve SMS notification logs for a specific user
       tags:
-        - SMS Logs
+        - Logs API - SMS Logs
       parameters:
         - $ref: '#/components/parameters/userId'
         - $ref: '#/components/parameters/limit'
@@ -694,12 +814,63 @@ paths:
         '500':
           description: Internal server error
 
-  /users/{userId}/all:
+  /logs/users/{userId}/external-calls:
+    get:
+      summary: Get User External Call Logs (REX)
+      description: Retrieve external AI call logs triggered via the REX agent
+      tags:
+        - Logs API - External Calls
+      parameters:
+        - $ref: '#/components/parameters/userId'
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/startDate'
+        - $ref: '#/components/parameters/endDate'
+        - name: dealId
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [INITIATED, IN_PROGRESS, COMPLETED, FAILED, NO_ANSWER, CANCELLED]
+      responses:
+        '200':
+          description: External call logs retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  logType:
+                    type: string
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ExternalCallLog'
+                  user:
+                    $ref: '#/components/schemas/User'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+                  requestedBy:
+                    type: string
+                  timestamp:
+                    type: string
+                    format: date-time
+        '404':
+          description: User not found
+        '500':
+          description: Internal server error
+
+  /logs/users/{userId}/all:
     get:
       summary: Get All User Logs (Batch)
       description: Retrieve all log types for a user in a single request
       tags:
-        - Batch Operations
+        - Logs API - Batch Operations
       parameters:
         - $ref: '#/components/parameters/userId'
         - name: days
@@ -797,22 +968,81 @@ paths:
         '500':
           description: Internal server error
 
+  /calls:
+    post:
+      summary: Trigger AI Voice Call
+      description: |
+        Initiates an AI voice call to the specified phone number using the REX agent.
+        The call is triggered immediately and the response includes the ElevenLabs conversation ID and Twilio Call SID.
+      tags:
+        - Calls API
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CallRequest'
+      responses:
+        '200':
+          description: Call initiated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CallResponse'
+              example:
+                success: true
+                message: "Call initiated successfully"
+                data:
+                  conversationId: "conv_abc123"
+                  callSid: "CA_xyz789"
+        '400':
+          description: Bad request - missing or invalid fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: "Bad request"
+                message: "phoneNumber is required"
+        '401':
+          description: Unauthorized - Invalid or missing API key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden - Missing calls:write scope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
 tags:
-  - name: Authentication
-    description: API key authentication testing
-  - name: Activity Logs
+  - name: Logs API - Authentication
+    description: API key authentication testing for Logs API
+  - name: Logs API - Activity Logs
     description: User activity and authentication logs
-  - name: Call Logs
+  - name: Logs API - Call Logs
     description: Voice call and conversation logs
-  - name: CRM Action Logs
+  - name: Logs API - CRM Action Logs
     description: CRM operations and integrations logs
-  - name: Webhook Logs
+  - name: Logs API - Webhook Logs
     description: Webhook events and callbacks logs
-  - name: Scheduler Logs
+  - name: Logs API - Scheduler Logs
     description: Scheduled jobs and tasks logs
-  - name: Error Logs
+  - name: Logs API - Error Logs
     description: Application errors and exceptions logs
-  - name: SMS Logs
+  - name: Logs API - SMS Logs
     description: SMS notification logs sent to deal owners
-  - name: Batch Operations
+  - name: Logs API - External Calls
+    description: External AI call logs triggered via the REX agent
+  - name: Logs API - Batch Operations
     description: Batch endpoints for multiple log types
+  - name: Calls API
+    description: AI voice call triggering via REX agent
