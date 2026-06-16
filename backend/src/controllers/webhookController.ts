@@ -2194,6 +2194,8 @@ async function sendRexCallbackNotification(conversationId: string, webhookData: 
         ownerName: true,
         dealId: true,
         barrierxUserId: true,
+        tenantSlug: true,
+        callSid: true,
       },
     });
 
@@ -2206,36 +2208,30 @@ async function sendRexCallbackNotification(conversationId: string, webhookData: 
     const analysis = data.analysis || {};
     const metadata = data.metadata || {};
 
-    // Extract answers to gathering goals from transcript/analysis
-    const transcript = data.transcript || [];
-    const gatheringGoalsAnswers = extractGatheringGoalsAnswers(
-      callLog.gatheringGoals as any,
-      transcript,
-      analysis
-    );
+    const outcome = determineCallOutcome(callLog.status, metadata);
+    const gatheringResults: any[] = [];
 
-    // Build callback payload
+    // Build callback payload matching Rex's expected format
     const callbackPayload = {
-      conversationId: callLog.id,
-      elevenlabsConversationId: conversationId,
+      conversationId: conversationId,
+      callSid: callLog.callSid || metadata.phone_call?.call_sid || null,
       escalationId: callLog.escalationId || null,
-      callPurpose: callLog.callPurpose,
-      status: callLog.status,
-      callSuccessful: callLog.callSuccessful || false,
-      duration: callLog.duration || 0,
-      transcriptSummary: callLog.transcriptSummary || '',
-      failureReason: callLog.failureReason || null,
-      gatheringGoalsAnswers,
-      initiatedAt: callLog.initiatedAt.toISOString(),
-      completedAt: callLog.completedAt?.toISOString() || new Date().toISOString(),
-      phoneNumber: callLog.phoneNumber,
-      callerName: callLog.ownerName,
       dealId: callLog.dealId,
       barrierxUserId: callLog.barrierxUserId,
-      metadata: {
-        callDuration: metadata.call_duration_secs || 0,
-        terminationReason: metadata.termination_reason || '',
-        callSid: metadata.phone_call?.call_sid || '',
+      tenantId: callLog.tenantSlug,
+
+      outcome: outcome,
+      classification: null,
+      confidence: 0,
+
+      summary: callLog.transcriptSummary || '',
+
+      gatheringResults: gatheringResults,
+
+      callMeta: {
+        duration: callLog.duration || 0,
+        startedAt: callLog.initiatedAt.toISOString(),
+        endedAt: callLog.completedAt?.toISOString() || new Date().toISOString(),
       },
     };
 
@@ -2263,6 +2259,7 @@ async function sendRexCallbackNotification(conversationId: string, webhookData: 
         callbackUrl: callLog.callbackUrl,
         responseStatus: response.status,
         escalationId: callLog.escalationId,
+        outcome: outcome,
       },
     });
 
@@ -2285,7 +2282,42 @@ async function sendRexCallbackNotification(conversationId: string, webhookData: 
 }
 
 /**
+ * Determine call outcome from status and metadata
+ * Maps to: ANSWERED | VOICEMAIL | NO_ANSWER | BUSY | FAILED
+ */
+function determineCallOutcome(status: string, metadata: any): string {
+  const terminationReason = (metadata.termination_reason || '').toLowerCase();
+  const voicemailDetected = metadata?.voicemail_detection?.used === true ||
+    terminationReason.includes('voicemail');
+
+  if (voicemailDetected) {
+    return 'VOICEMAIL';
+  }
+
+  switch (status) {
+    case 'COMPLETED':
+      return 'ANSWERED';
+    case 'NO_ANSWER':
+      return 'NO_ANSWER';
+    case 'BUSY':
+      return 'BUSY';
+    case 'FAILED':
+    case 'CANCELLED':
+      return 'FAILED';
+    default:
+      if (terminationReason.includes('no_answer') || terminationReason.includes('no answer')) {
+        return 'NO_ANSWER';
+      }
+      if (terminationReason.includes('busy')) {
+        return 'BUSY';
+      }
+      return 'FAILED';
+  }
+}
+
+/**
  * Extract answers to gathering goals from transcript and analysis
+ * NOTE: This is a placeholder - will be replaced by server tool data
  */
 function extractGatheringGoalsAnswers(
   gatheringGoals: any,
@@ -2297,21 +2329,21 @@ function extractGatheringGoalsAnswers(
   }
 
   const goals = Array.isArray(gatheringGoals) ? gatheringGoals : [];
-  
+
   // Try to extract from data_collection if available
   const dataCollection = analysis.data_collection || {};
-  
+
   const answers: Record<string, string> = {};
 
   // Simple extraction: map gathering goals to data collection fields or transcript
   goals.forEach((goal: string, index: number) => {
     const key = `goal_${index + 1}`;
-    
+
     // Check if there's a matching field in data_collection
-    const answer = dataCollection[`gathering_goal_${index + 1}`] || 
-                   dataCollection[goal.toLowerCase().replace(/\s+/g, '_')] ||
-                   'Not explicitly answered in call';
-    
+    const answer = dataCollection[`gathering_goal_${index + 1}`] ||
+      dataCollection[goal.toLowerCase().replace(/\s+/g, '_')] ||
+      'Not explicitly answered in call';
+
     answers[key] = answer;
   });
 
