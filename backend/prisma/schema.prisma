@@ -270,6 +270,12 @@ model CallLog {
   failureReason     String?
   transcriptSummary String?  @db.Text
 
+  // REX server tool results (populated by ElevenLabs agent during the call)
+  rexClassification String? // ACCEPTED, DECLINED, DEFERRED, PARTIAL
+  rexConfidence     Float?  // 0-1 confidence score
+  rexSummary        String? @db.Text // LLM-generated call summary
+  rexGatheringResults Json? // Array of { goal, answer } objects
+
   // Retry tracking
   retryAttempt Int     @default(1)
   maxRetries   Int     @default(3)

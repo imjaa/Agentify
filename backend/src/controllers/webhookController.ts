@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { writeFile } from 'fs/promises';
 import { join } from 'path';
+          import axios from 'axios';
 import * as barrierxService from '../services/barrierxService';
 import { config } from '../config/env';
 import { verifyElevenLabsSignature } from '../utils/webhookVerification';
@@ -2169,6 +2170,124 @@ export const handleInactivityCallback = async (req: Request, res: Response): Pro
 };
 
 /**
+ * REX Agent Server Tool — Save Call Results
+ * Called by the ElevenLabs agent during the call to store classification,
+ * summary, and gathering results. Data is later combined with the
+ * conversation.ended webhook to send the full callback to Rex.
+ */
+export const handleRexCallResults = async (req: Request, res: Response): Promise<void> => {
+  try {
+    console.log('\n🦖 ════════════════════════════════════════════════════');
+    console.log('🦖 REX CALL RESULTS - Server Tool Callback');
+    console.log('🦖 ════════════════════════════════════════════════════');
+    console.log('⏰ Time:', new Date().toISOString());
+    console.log('📦 Raw Body:', JSON.stringify(req.body, null, 2));
+
+    const {
+      classification,
+      confidence,
+      summary,
+      gathering_results,
+      conversation_id,
+    } = req.body;
+
+    console.log('\n📋 Extracted Data:');
+    console.log(`   Conversation ID: ${conversation_id || 'not provided'}`);
+    console.log(`   Classification: ${classification || 'not provided'}`);
+    console.log(`   Confidence: ${confidence ?? 'not provided'}`);
+    console.log(`   Summary: ${summary ? summary.substring(0, 100) + '...' : 'not provided'}`);
+    console.log(`   Gathering Results: ${gathering_results || 'not provided'}`);
+
+    if (!conversation_id) {
+      console.log('   ⚠️ No conversation_id provided');
+      res.status(400).json({
+        success: false,
+        error: 'conversation_id is required',
+      });
+      return;
+    }
+
+    // Parse gathering_results if it's a JSON string
+    let parsedGatheringResults = null;
+    if (gathering_results) {
+      try {
+        parsedGatheringResults = typeof gathering_results === 'string'
+          ? JSON.parse(gathering_results)
+          : gathering_results;
+      } catch {
+        console.log('   ⚠️ Could not parse gathering_results, storing as-is');
+        parsedGatheringResults = gathering_results;
+      }
+    }
+
+    // Parse confidence as a float
+    const parsedConfidence = confidence !== undefined && confidence !== null
+      ? parseFloat(String(confidence))
+      : null;
+
+    // Find and update the CallLog
+    const callLog = await prisma.callLog.findFirst({
+      where: { conversationId: conversation_id },
+    });
+
+    if (callLog) {
+      await prisma.callLog.update({
+        where: { id: callLog.id },
+        data: {
+          rexClassification: classification || null,
+          rexConfidence: parsedConfidence,
+          rexSummary: summary || null,
+          rexGatheringResults: parsedGatheringResults,
+        },
+      });
+      console.log(`   ✅ Updated CallLog: ${callLog.id}`);
+    } else {
+      console.log(`   ⚠️ No CallLog found for conversation: ${conversation_id}`);
+    }
+
+    await loggingService.logWebhook({
+      webhookType: 'ELEVENLABS_TOOL',
+      eventType: 'rex_call_results',
+      conversationId: conversation_id,
+      agentId: config.elevenlabs.rexAgentId,
+      status: 'SUCCESS',
+      payload: req.body,
+    });
+
+    res.json({
+      success: true,
+      message: 'Call results saved successfully. Thank the caller for their time and end the call.',
+      data: {
+        conversation_id,
+        classification_received: !!classification,
+        summary_received: !!summary,
+        gathering_results_received: !!parsedGatheringResults,
+        saved_at: new Date().toISOString(),
+      },
+    });
+
+  } catch (error: any) {
+    console.error('❌ Error in REX call results callback:', error);
+
+    await loggingService.logError({
+      errorType: 'EXTERNAL_SERVICE',
+      severity: 'HIGH',
+      source: 'webhookController.handleRexCallResults',
+      message: error.message || 'Failed to save REX call results',
+      stack: error.stack,
+      endpoint: req.path,
+      requestData: req.body,
+    });
+
+    res.status(500).json({
+      success: false,
+      error: 'Failed to save call results',
+      message: 'There was an issue saving the results. Please try again.',
+    });
+  }
+};
+
+/**
  * Send REX Call Completion Callback
  * POSTs call results to Rex's callbackUrl when a REX call completes
  */
@@ -2196,6 +2315,10 @@ async function sendRexCallbackNotification(conversationId: string, webhookData: 
         barrierxUserId: true,
         tenantSlug: true,
         callSid: true,
+        rexClassification: true,
+        rexConfidence: true,
+        rexSummary: true,
+        rexGatheringResults: true,
       },
     });
 
@@ -2205,11 +2328,15 @@ async function sendRexCallbackNotification(conversationId: string, webhookData: 
     }
 
     const data = webhookData.data || {};
-    const analysis = data.analysis || {};
     const metadata = data.metadata || {};
 
     const outcome = determineCallOutcome(callLog.status, metadata);
-    const gatheringResults: any[] = [];
+
+    // Use server tool data (populated by agent during the call), fall back to defaults
+    const classification = callLog.rexClassification || null;
+    const confidence = callLog.rexConfidence ?? 0;
+    const summary = callLog.rexSummary || callLog.transcriptSummary || '';
+    const gatheringResults = (callLog.rexGatheringResults as any[]) || [];
 
     // Build callback payload matching Rex's expected format
     const callbackPayload = {
@@ -2221,10 +2348,10 @@ async function sendRexCallbackNotification(conversationId: string, webhookData: 
       tenantId: callLog.tenantSlug,
 
       outcome: outcome,
-      classification: null,
-      confidence: 0,
+      classification: outcome === 'ANSWERED' ? classification : null,
+      confidence: outcome === 'ANSWERED' ? confidence : 0,
 
-      summary: callLog.transcriptSummary || '',
+      summary: summary,
 
       gatheringResults: gatheringResults,
 
@@ -2238,7 +2365,6 @@ async function sendRexCallbackNotification(conversationId: string, webhookData: 
     console.log(`   📤 Posting callback to: ${callLog.callbackUrl}`);
 
     // POST to Rex's callback URL
-    const axios = (await import('axios')).default;
     const response = await axios.post(callLog.callbackUrl, callbackPayload, {
       headers: {
         'Content-Type': 'application/json',
