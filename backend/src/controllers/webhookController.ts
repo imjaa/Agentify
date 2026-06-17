@@ -2298,6 +2298,41 @@ export const handleRexCallResults = async (req: Request, res: Response): Promise
  * Send REX Call Completion Callback
  * POSTs call results to Rex's callbackUrl when a REX call completes
  */
+const REX_CALLBACK_RETRY_DELAYS = [5000, 30000, 120000]; // 5s, 30s, 120s
+
+/**
+ * POST with exponential backoff retry (3 attempts).
+ * Throws after all retries are exhausted.
+ */
+async function postWithRetry(url: string, payload: any, conversationId: string) {
+  let lastError: any;
+
+  for (let attempt = 0; attempt <= REX_CALLBACK_RETRY_DELAYS.length; attempt++) {
+    try {
+      const response = await axios.post(url, payload, {
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': 'AgentX-Webhook/1.0',
+        },
+        timeout: 10000,
+      });
+      return response;
+    } catch (error: any) {
+      lastError = error;
+      const isLastAttempt = attempt >= REX_CALLBACK_RETRY_DELAYS.length;
+
+      if (isLastAttempt) break;
+
+      const delay = REX_CALLBACK_RETRY_DELAYS[attempt];
+      console.log(`   ⚠️ Callback attempt ${attempt + 1} failed (${error.message}). Retrying in ${delay / 1000}s...`);
+
+      await new Promise(resolve => setTimeout(resolve, delay));
+    }
+  }
+
+  throw lastError;
+}
+
 async function sendRexCallbackNotification(conversationId: string, webhookData: any): Promise<void> {
   try {
     // Fetch the call log to get the callbackUrl and other REX-specific data
@@ -2371,14 +2406,8 @@ async function sendRexCallbackNotification(conversationId: string, webhookData: 
 
     console.log(`   📤 Posting callback to: ${callLog.callbackUrl}`);
 
-    // POST to Rex's callback URL
-    const response = await axios.post(callLog.callbackUrl, callbackPayload, {
-      headers: {
-        'Content-Type': 'application/json',
-        'User-Agent': 'AgentX-Webhook/1.0',
-      },
-      timeout: 10000, // 10 second timeout
-    });
+    // POST to Rex's callback URL with retry logic (3x exponential backoff: 5s, 30s, 120s)
+    const response = await postWithRetry(callLog.callbackUrl, callbackPayload, conversationId);
 
     console.log(`   ✅ Callback sent successfully (${response.status})`);
 
@@ -2397,14 +2426,14 @@ async function sendRexCallbackNotification(conversationId: string, webhookData: 
     });
 
   } catch (error: any) {
-    console.error('   ❌ Failed to send REX callback:', error.message);
+    console.error('   ❌ Failed to send REX callback after all retries:', error.message);
 
     // Log callback failure
     await loggingService.logError({
       errorType: 'EXTERNAL_SERVICE',
       severity: 'HIGH',
       source: 'webhookController.sendRexCallbackNotification',
-      message: error.message || 'Failed to send REX callback',
+      message: error.message || 'Failed to send REX callback after 3 retries',
       stack: error.stack,
       requestData: {
         conversationId,
