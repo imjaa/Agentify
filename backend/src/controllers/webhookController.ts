@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import { writeFile } from 'fs/promises';
 import { join } from 'path';
-          import axios from 'axios';
+import axios from 'axios';
 import * as barrierxService from '../services/barrierxService';
 import { config } from '../config/env';
 import { verifyElevenLabsSignature } from '../utils/webhookVerification';
@@ -9,6 +9,7 @@ import { CLIENT_RENEG_LIMIT } from 'tls';
 import { handleCallInitiationFailure, markCallAsSuccessful } from '../services/callRetryService';
 import * as loggingService from '../services/loggingService';
 import prisma from '../config/database';
+import { decrementRexConcurrency } from './externalCallsController';
 
 export const handleElevenLabsWebhook = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -327,6 +328,12 @@ Timestamp: ${new Date(event_timestamp * 1000).toISOString()}
     if (isRexCall && isEndEvent && conversationId) {
       console.log('\n🔔 Sending REX call completion callback...');
       await sendRexCallbackNotification(conversationId, req.body);
+
+      // Decrement tenant concurrency counter
+      const rexTenantId = dynamicVariables.tenant_id || tenantSlug;
+      if (rexTenantId) {
+        await decrementRexConcurrency(rexTenantId);
+      }
     }
 
     // Log note creation as CRM action — skipped for NL workflow calls since

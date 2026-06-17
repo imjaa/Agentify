@@ -3,6 +3,11 @@ import { ServiceAuthRequest } from '../middlewares/serviceAuth';
 import { triggerRexCall, RexCallPayload } from '../services/rexCallService';
 import * as loggingService from '../services/loggingService';
 import prisma from '../config/database';
+import { getRedisClient } from '../config/redis';
+
+const REX_CONCURRENCY_KEY = (tenantId: string) => `rex:concurrency:${tenantId}`;
+const REX_MAX_CONCURRENT_CALLS = 5;
+const REX_CONCURRENCY_TTL = 600; // 10 min safety TTL to prevent stuck counters
 
 export const triggerCall = async (req: ServiceAuthRequest, res: Response): Promise<void> => {
   try {
@@ -115,6 +120,24 @@ export const triggerCall = async (req: ServiceAuthRequest, res: Response): Promi
       return;
     }
 
+    // Tenant concurrency limit: max 5 concurrent REX calls per tenant
+    const redis = await getRedisClient();
+    if (redis) {
+      const concurrencyKey = REX_CONCURRENCY_KEY(tenantId);
+      const currentCount = parseInt(await redis.get(concurrencyKey) || '0', 10);
+
+      if (currentCount >= REX_MAX_CONCURRENT_CALLS) {
+        res.setHeader('Retry-After', '30');
+        res.status(429).json({
+          error: 'Too many concurrent calls',
+          message: `Tenant "${tenantId}" has reached the maximum of ${REX_MAX_CONCURRENT_CALLS} concurrent calls. Please wait for active calls to complete.`,
+          currentConcurrency: currentCount,
+          maxConcurrency: REX_MAX_CONCURRENT_CALLS,
+        });
+        return;
+      }
+    }
+
     // Look up user by barrierxUserId
     const user = await prisma.user.findUnique({
       where: { barrierxUserId },
@@ -141,6 +164,13 @@ export const triggerCall = async (req: ServiceAuthRequest, res: Response): Promi
 
     // Trigger the ElevenLabs call
     const result = await triggerRexCall(payload);
+
+    // Increment tenant concurrency counter
+    if (redis) {
+      const concurrencyKey = REX_CONCURRENCY_KEY(tenantId);
+      await redis.incr(concurrencyKey);
+      await redis.expire(concurrencyKey, REX_CONCURRENCY_TTL);
+    }
 
     // Create call log entry immediately
     await loggingService.logCallInitiation({
@@ -203,5 +233,24 @@ export const triggerCall = async (req: ServiceAuthRequest, res: Response): Promi
       error: 'Internal server error',
       message: error.message || 'Failed to initiate call',
     });
+  }
+};
+
+/**
+ * Decrement the tenant concurrency counter when a REX call ends.
+ * Called from webhookController when a REX call completes.
+ */
+export const decrementRexConcurrency = async (tenantId: string): Promise<void> => {
+  try {
+    const redis = await getRedisClient();
+    if (!redis) return;
+
+    const key = REX_CONCURRENCY_KEY(tenantId);
+    const current = parseInt(await redis.get(key) || '0', 10);
+    if (current > 0) {
+      await redis.decr(key);
+    }
+  } catch (error) {
+    console.error('⚠️ Failed to decrement REX concurrency counter:', error);
   }
 };
