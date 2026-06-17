@@ -91,6 +91,30 @@ export const triggerCall = async (req: ServiceAuthRequest, res: Response): Promi
       return;
     }
 
+    // Calling hours guard: 08:00–18:00 in prospect's timezone
+    const nowUtc = new Date();
+    const prospectHour = nowUtc.getUTCHours() + Number(utcOffset);
+    const normalizedHour = ((prospectHour % 24) + 24) % 24;
+
+    if (normalizedHour < 8 || normalizedHour >= 18) {
+      // Calculate next available window (08:00 in prospect's timezone)
+      const retryAt = new Date(nowUtc);
+      if (normalizedHour >= 18) {
+        // After 18:00 — next window is tomorrow 08:00
+        retryAt.setUTCDate(retryAt.getUTCDate() + 1);
+      }
+      retryAt.setUTCHours(8 - Number(utcOffset), 0, 0, 0);
+
+      res.status(422).json({
+        error: 'Outside calling hours',
+        message: `Calls are only allowed between 08:00–18:00 in the prospect's timezone (${timezone}). Current local time: ${normalizedHour}:00.`,
+        retryAfter: retryAt.toISOString(),
+        prospectLocalHour: normalizedHour,
+        allowedWindow: '08:00–18:00',
+      });
+      return;
+    }
+
     // Look up user by barrierxUserId
     const user = await prisma.user.findUnique({
       where: { barrierxUserId },
