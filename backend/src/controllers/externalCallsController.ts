@@ -6,19 +6,21 @@ import prisma from '../config/database';
 import { getRedisClient } from '../config/redis';
 
 const REX_CONCURRENCY_KEY = (tenantId: string) => `rex:concurrency:${tenantId}`;
+const REX_COOLDOWN_KEY = (phoneNumber: string) => `rex:cooldown:${phoneNumber}`;
 const REX_MAX_CONCURRENT_CALLS = 5;
 const REX_CONCURRENCY_TTL = 600; // 10 min safety TTL to prevent stuck counters
+const REX_COOLDOWN_TTL = 86400; // 24 hours in seconds
 
 export const triggerCall = async (req: ServiceAuthRequest, res: Response): Promise<void> => {
   try {
-    const { 
-      phoneNumber, 
-      callerName, 
-      context, 
-      tenantId, 
-      timezone, 
+    const {
+      phoneNumber,
+      callerName,
+      context,
+      tenantId,
+      timezone,
       utcOffset,
-      barrierxUserId, 
+      barrierxUserId,
       dealId,
       callPurpose,
       gatheringGoals,
@@ -68,8 +70,8 @@ export const triggerCall = async (req: ServiceAuthRequest, res: Response): Promi
     // Validate callPurpose enum
     const validCallPurposes = ['FOLLOW_UP', 'RE_ENGAGEMENT', 'PRE_MEETING', 'INFO_GATHERING'];
     if (!validCallPurposes.includes(callPurpose)) {
-      res.status(400).json({ 
-        error: 'Bad request', 
+      res.status(400).json({
+        error: 'Bad request',
         message: `callPurpose must be one of: ${validCallPurposes.join(', ')}`,
         received: callPurpose
       });
@@ -80,16 +82,16 @@ export const triggerCall = async (req: ServiceAuthRequest, res: Response): Promi
     try {
       const url = new URL(callbackUrl);
       if (url.protocol !== 'https:') {
-        res.status(400).json({ 
-          error: 'Bad request', 
+        res.status(400).json({
+          error: 'Bad request',
           message: 'callbackUrl must use HTTPS protocol',
           received: callbackUrl
         });
         return;
       }
     } catch (error) {
-      res.status(400).json({ 
-        error: 'Bad request', 
+      res.status(400).json({
+        error: 'Bad request',
         message: 'callbackUrl must be a valid URL',
         received: callbackUrl
       });
@@ -136,6 +138,22 @@ export const triggerCall = async (req: ServiceAuthRequest, res: Response): Promi
         });
         return;
       }
+
+      // 24h cooldown per phone number
+      const cooldownKey = REX_COOLDOWN_KEY(phoneNumber);
+      const lastCalledAt = await redis.get(cooldownKey);
+
+      if (lastCalledAt) {
+        const cooldownExpires = new Date(parseInt(lastCalledAt, 10) + REX_COOLDOWN_TTL * 1000);
+        res.setHeader('Retry-After', Math.ceil((cooldownExpires.getTime() - Date.now()) / 1000).toString());
+        res.status(429).json({
+          error: 'Phone number cooldown active',
+          message: `Phone number ${phoneNumber} was called within the last 24 hours. Please wait before calling again.`,
+          lastCalledAt: new Date(parseInt(lastCalledAt, 10)).toISOString(),
+          retryAfter: cooldownExpires.toISOString(),
+        });
+        return;
+      }
     }
 
     // Look up user by barrierxUserId
@@ -165,11 +183,14 @@ export const triggerCall = async (req: ServiceAuthRequest, res: Response): Promi
     // Trigger the ElevenLabs call
     const result = await triggerRexCall(payload);
 
-    // Increment tenant concurrency counter
+    // Increment tenant concurrency counter + set phone cooldown
     if (redis) {
       const concurrencyKey = REX_CONCURRENCY_KEY(tenantId);
       await redis.incr(concurrencyKey);
       await redis.expire(concurrencyKey, REX_CONCURRENCY_TTL);
+
+      const cooldownKey = REX_COOLDOWN_KEY(phoneNumber);
+      await redis.set(cooldownKey, Date.now().toString(), { EX: REX_COOLDOWN_TTL });
     }
 
     // Create call log entry immediately
@@ -216,7 +237,7 @@ export const triggerCall = async (req: ServiceAuthRequest, res: Response): Promi
     });
   } catch (error: any) {
     console.error('❌ REX call trigger error:', error.response?.data || error.message);
-    
+
     // Log error
     await loggingService.logError({
       errorType: 'EXTERNAL_SERVICE',
