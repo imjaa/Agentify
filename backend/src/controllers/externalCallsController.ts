@@ -233,6 +233,7 @@ export const triggerCall = async (req: ServiceAuthRequest, res: Response): Promi
       data: {
         conversationId: result.conversationId,
         callSid: result.callSid,
+        estimatedCallbackIn: '2-5 minutes',
       },
     });
   } catch (error: any) {
@@ -249,6 +250,23 @@ export const triggerCall = async (req: ServiceAuthRequest, res: Response): Promi
       method: req.method,
       requestData: req.body,
     });
+
+    // Detect ElevenLabs unavailability (network errors, 5xx, timeouts)
+    const status = error.response?.status;
+    const isElevenLabsDown = !error.response // network/timeout error
+      || (status >= 500 && status < 600) // ElevenLabs 5xx
+      || error.code === 'ECONNABORTED' // timeout
+      || error.code === 'ECONNREFUSED';
+
+    if (isElevenLabsDown) {
+      res.setHeader('Retry-After', '60');
+      res.status(503).json({
+        error: 'Service unavailable',
+        message: 'Voice call provider (ElevenLabs) is currently unavailable. Please retry later.',
+        retryAfter: new Date(Date.now() + 60000).toISOString(),
+      });
+      return;
+    }
 
     res.status(500).json({
       error: 'Internal server error',
