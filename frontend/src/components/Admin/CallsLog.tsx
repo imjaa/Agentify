@@ -2,7 +2,7 @@
  * Calls Log Component - Display call logs with filtering
  */
 
-import { Phone, Filter, Download, Clock, User, Building2, Calendar, AlertCircle, CheckCircle2, XCircle, ChevronDown, ChevronUp, MessageSquare, RotateCcw, Voicemail, Copy, Check } from 'lucide-react';
+import { Phone, Filter, Download, Clock, User, Building2, Calendar, AlertCircle, CheckCircle2, XCircle, ChevronDown, ChevronUp, MessageSquare, RotateCcw, Voicemail, Copy, Check, Globe, Target } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '../ui/button';
@@ -10,7 +10,19 @@ import { Skeleton } from '../ui/skeleton';
 import * as loggingService from '../../services/loggingService';
 import { isVoicemailCall } from '../../utils/callUtils';
 
-const CallsLog: React.FC = () => {
+interface CallsLogProps {
+  callTypeFilter?: string;
+  title?: string;
+  emptyMessage?: string;
+  showRexDetails?: boolean;
+}
+
+const CallsLog: React.FC<CallsLogProps> = ({
+  callTypeFilter,
+  title = 'Call Logs',
+  emptyMessage = 'Call logs will appear here once calls are triggered',
+  showRexDetails = false,
+}) => {
   const [logs, setLogs] = useState<loggingService.CallLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [total, setTotal] = useState(0);
@@ -21,7 +33,7 @@ const CallsLog: React.FC = () => {
 
   useEffect(() => {
     fetchLogs();
-  }, [page]);
+  }, [page, callTypeFilter]);
 
   const fetchLogs = async () => {
     try {
@@ -29,6 +41,7 @@ const CallsLog: React.FC = () => {
       const response = await loggingService.getCallLogs({
         limit,
         offset: page * limit,
+        ...(callTypeFilter ? { callType: callTypeFilter } : {}),
       });
 
       if (response.success) {
@@ -51,9 +64,17 @@ const CallsLog: React.FC = () => {
   };
 
   const getCallTypeColor = (type: string) => {
+    if (type === 'REX') {
+      return 'bg-teal-500/10 text-teal-700 dark:text-teal-400 border-teal-200 dark:border-teal-500/30';
+    }
     return type === 'PRE_CALL'
       ? 'bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-500/30'
       : 'bg-purple-500/10 text-purple-700 dark:text-purple-400 border-purple-200 dark:border-purple-500/30';
+  };
+
+  const formatCallTypeLabel = (type: string) => {
+    if (type === 'REX') return 'REX';
+    return type.replace('_', '-');
   };
 
   const getStatusColor = (status: string) => {
@@ -73,6 +94,7 @@ const CallsLog: React.FC = () => {
       case 'SCHEDULED': return 'bg-green-500/10 text-green-700 dark:text-green-400 border-green-200 dark:border-green-500/30';
       case 'RETRY': return 'bg-orange-500/10 text-orange-700 dark:text-orange-400 border-orange-200 dark:border-orange-500/30';
       case 'WEBHOOK': return 'bg-purple-500/10 text-purple-700 dark:text-purple-400 border-purple-200 dark:border-purple-500/30';
+      case 'API': return 'bg-teal-500/10 text-teal-700 dark:text-teal-400 border-teal-200 dark:border-teal-500/30';
       default: return 'bg-gray-500/10 text-gray-700 dark:text-gray-400 border-gray-200 dark:border-gray-500/30';
     }
   };
@@ -132,6 +154,42 @@ const CallsLog: React.FC = () => {
     </button>
   );
 
+  const parseGatheringGoals = (goals: loggingService.CallLog['gatheringGoals']): string[] => {
+    if (!goals) return [];
+    if (Array.isArray(goals)) return goals.map(String);
+    if (typeof goals === 'string') {
+      try {
+        const parsed = JSON.parse(goals);
+        return Array.isArray(parsed) ? parsed.map(String) : [];
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  };
+
+  const parseGatheringResults = (results: loggingService.CallLog['rexGatheringResults']): Array<{ goal: string; answer: string }> => {
+    if (!results) return [];
+    if (Array.isArray(results)) return results;
+    if (typeof results === 'string') {
+      try {
+        const parsed = JSON.parse(results);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  };
+
+  const headerIconClass = showRexDetails
+    ? 'bg-teal-500/10 dark:bg-teal-500/15 border-teal-200/50 dark:border-teal-500/20'
+    : 'bg-blue-500/10 dark:bg-blue-500/15 border-blue-200/50 dark:border-blue-500/20';
+
+  const headerIconColor = showRexDetails
+    ? 'text-teal-600 dark:text-teal-400'
+    : 'text-blue-600 dark:text-blue-400';
+
   const startItem = page * limit + 1;
   const endItem = Math.min((page + 1) * limit, total);
 
@@ -178,11 +236,11 @@ const CallsLog: React.FC = () => {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="h-9 w-9 rounded-xl bg-blue-500/10 dark:bg-blue-500/15 flex items-center justify-center shadow-sm border border-blue-200/50 dark:border-blue-500/20">
-            <Phone className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+          <div className={`h-9 w-9 rounded-xl flex items-center justify-center shadow-sm border ${headerIconClass}`}>
+            <Phone className={`w-4 h-4 ${headerIconColor}`} />
           </div>
           <div>
-            <h2 className="text-lg font-semibold tracking-tight text-heading dark:text-foreground">Call Logs</h2>
+            <h2 className="text-lg font-semibold tracking-tight text-heading dark:text-foreground">{title}</h2>
             <div className="flex items-center gap-2 mt-0.5 flex-wrap">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-brand-light text-brand border border-[hsl(var(--app-brand-muted)/0.3)] dark:bg-primary/10 dark:text-primary dark:border-primary/20">
                 {total} total calls
@@ -213,8 +271,10 @@ const CallsLog: React.FC = () => {
           <div className="h-12 w-12 rounded-full bg-[hsl(var(--page-bg))] flex items-center justify-center mb-3">
             <Phone className="h-6 w-6 text-subtle" />
           </div>
-          <p className="text-sm font-medium text-heading dark:text-foreground">No call logs found</p>
-          <p className="text-xs text-subtle dark:text-muted-foreground mt-1">Call logs will appear here once calls are triggered</p>
+          <p className="text-sm font-medium text-heading dark:text-foreground">
+            {showRexDetails ? 'No REX calls found' : 'No call logs found'}
+          </p>
+          <p className="text-xs text-subtle dark:text-muted-foreground mt-1">{emptyMessage}</p>
         </div>
       ) : (
         <div className="space-y-3">
@@ -230,8 +290,20 @@ const CallsLog: React.FC = () => {
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${getCallTypeColor(log.callType)}`}>
                           <Phone className="w-3 h-3" />
-                          {log.callType.replace('_', '-')}
+                          {formatCallTypeLabel(log.callType)}
                         </span>
+                        {showRexDetails && log.callPurpose && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium border border-indigo-200 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-400 bg-indigo-500/10">
+                            <Target className="w-3 h-3" />
+                            {log.callPurpose.replace('_', ' ')}
+                          </span>
+                        )}
+                        {showRexDetails && log.rexClassification && (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium border border-cyan-200 dark:border-cyan-500/30 text-cyan-700 dark:text-cyan-400 bg-cyan-500/10">
+                            {log.rexClassification}
+                            {typeof log.rexConfidence === 'number' && ` (${Math.round(log.rexConfidence * 100)}%)`}
+                          </span>
+                        )}
                         <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${getStatusColor(log.status)}`}>
                           {getStatusIcon(log.status)}
                           {log.status}
@@ -267,7 +339,14 @@ const CallsLog: React.FC = () => {
                         <DataField label="User" value={log.userName} icon={User} />
                         <DataField label="Email" value={log.userEmail} icon={User} />
                         <DataField label="Deal" value={log.dealName} icon={Building2} />
-                        <DataField label="Meeting" value={log.meetingTitle} icon={Calendar} />
+                        {showRexDetails ? (
+                          <>
+                            <DataField label="Tenant" value={log.tenantSlug} icon={Globe} />
+                            <DataField label="Escalation ID" value={log.escalationId} icon={Target} />
+                          </>
+                        ) : (
+                          <DataField label="Meeting" value={log.meetingTitle} icon={Calendar} />
+                        )}
                       </div>
                     </div>
 
@@ -334,15 +413,54 @@ const CallsLog: React.FC = () => {
                 )}
 
                 {/* Transcript Summary */}
-                {log.transcriptSummary && (
+                {(log.transcriptSummary || (showRexDetails && log.rexSummary)) && (
                   <div className="mx-4 mb-3 rounded-lg border border-blue-200 dark:border-blue-500/20 p-3 bg-blue-50/50 dark:bg-blue-950/10">
                     <div className="flex items-start gap-2">
                       <MessageSquare className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 mt-0.5 flex-shrink-0" />
                       <div className="flex-1">
-                        <div className="text-[11px] font-semibold text-blue-700 dark:text-blue-400 mb-0.5">Transcript Summary</div>
-                        <div className="text-xs text-blue-700 dark:text-blue-300 leading-relaxed">{log.transcriptSummary}</div>
+                        <div className="text-[11px] font-semibold text-blue-700 dark:text-blue-400 mb-0.5">
+                          {showRexDetails && log.rexSummary ? 'REX Summary' : 'Transcript Summary'}
+                        </div>
+                        <div className="text-xs text-blue-700 dark:text-blue-300 leading-relaxed">
+                          {showRexDetails && log.rexSummary ? log.rexSummary : log.transcriptSummary}
+                        </div>
                       </div>
                     </div>
+                  </div>
+                )}
+
+                {/* REX Context & Gathering */}
+                {showRexDetails && (log.context || parseGatheringGoals(log.gatheringGoals).length > 0 || parseGatheringResults(log.rexGatheringResults).length > 0) && (
+                  <div className="mx-4 mb-3 rounded-lg border border-teal-200 dark:border-teal-500/20 p-3 bg-teal-50/50 dark:bg-teal-950/10 space-y-3">
+                    {log.context && (
+                      <div>
+                        <div className="text-[11px] font-semibold text-teal-700 dark:text-teal-400 mb-0.5">Context</div>
+                        <div className="text-xs text-teal-700 dark:text-teal-300 leading-relaxed">{log.context}</div>
+                      </div>
+                    )}
+                    {parseGatheringGoals(log.gatheringGoals).length > 0 && (
+                      <div>
+                        <div className="text-[11px] font-semibold text-teal-700 dark:text-teal-400 mb-1">Gathering Goals</div>
+                        <ul className="text-xs text-teal-700 dark:text-teal-300 space-y-1 list-disc list-inside">
+                          {parseGatheringGoals(log.gatheringGoals).map((goal, i) => (
+                            <li key={i}>{goal}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    {parseGatheringResults(log.rexGatheringResults).length > 0 && (
+                      <div>
+                        <div className="text-[11px] font-semibold text-teal-700 dark:text-teal-400 mb-1">Gathering Results</div>
+                        <div className="space-y-2">
+                          {parseGatheringResults(log.rexGatheringResults).map((item, i) => (
+                            <div key={i} className="text-xs border border-teal-200/60 dark:border-teal-500/20 rounded-md p-2 bg-background/60">
+                              <div className="font-medium text-teal-800 dark:text-teal-300">{item.goal}</div>
+                              <div className="text-teal-700 dark:text-teal-400 mt-0.5">{item.answer}</div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -363,8 +481,15 @@ const CallsLog: React.FC = () => {
                           { label: 'Conversation ID', value: log.conversationId },
                           { label: 'Call SID', value: log.callSid },
                           { label: 'User ID', value: log.userId },
+                          { label: 'BarrierX User ID', value: log.barrierxUserId },
                           { label: 'Deal ID', value: log.dealId },
-                          { label: 'Meeting ID', value: log.meetingId },
+                          ...(showRexDetails
+                            ? [
+                                { label: 'Escalation ID', value: log.escalationId },
+                                { label: 'Callback URL', value: log.callbackUrl },
+                                { label: 'Max Duration (s)', value: log.maxDurationSeconds?.toString() },
+                              ]
+                            : [{ label: 'Meeting ID', value: log.meetingId }]),
                           { label: 'Parent Call ID', value: log.parentCallId },
                         ].map((field) => (
                           <div key={field.label} className="min-w-0">
