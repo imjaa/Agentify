@@ -18,7 +18,8 @@ import {
   SchedulerJobType,
   ErrorType,
   Severity,
-  SmsStatus
+  SmsStatus,
+  CallPurpose
 } from '@prisma/client';
 
 // ============================================
@@ -92,7 +93,7 @@ export const logCallInitiation = async (data: {
   hubspotOwnerId?: string;
   tenantSlug?: string;
   tenantName?: string;
-  dealId: string;
+  dealId: string | null;
   dealName: string;
   // Optional: NL workflow calls are not tied to a HubSpot meeting. Pre/post-
   // meeting callers continue to pass these as strings.
@@ -108,6 +109,13 @@ export const logCallInitiation = async (data: {
   callSid?: string;
   retryAttempt?: number;
   parentCallId?: string;
+  // REX-specific fields
+  callPurpose?: CallPurpose;
+  context?: string;
+  gatheringGoals?: string[];
+  escalationId?: string;
+  callbackUrl?: string;
+  maxDurationSeconds?: number;
 }) => {
   try {
     return await prisma.callLog.create({
@@ -117,6 +125,7 @@ export const logCallInitiation = async (data: {
         retryAttempt: data.retryAttempt || 1,
         maxRetries: 3,
         dynamicVariables: data.dynamicVariables ? JSON.parse(JSON.stringify(data.dynamicVariables)) : undefined,
+        gatheringGoals: data.gatheringGoals ? JSON.parse(JSON.stringify(data.gatheringGoals)) : undefined,
       },
     });
   } catch (error) {

@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { writeFile } from 'fs/promises';
 import { join } from 'path';
+import axios from 'axios';
 import * as barrierxService from '../services/barrierxService';
 import { config } from '../config/env';
 import { verifyElevenLabsSignature } from '../utils/webhookVerification';
@@ -8,6 +9,7 @@ import { CLIENT_RENEG_LIMIT } from 'tls';
 import { handleCallInitiationFailure, markCallAsSuccessful } from '../services/callRetryService';
 import * as loggingService from '../services/loggingService';
 import prisma from '../config/database';
+import { decrementRexConcurrency } from './externalCallsController';
 
 export const handleElevenLabsWebhook = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -317,6 +319,21 @@ Timestamp: ${new Date(event_timestamp * 1000).toISOString()}
       }
     } else if (conversationId) {
       await loggingService.updateCallLog(conversationId, completionUpdate);
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // REX CALL WEBHOOK CALLBACK
+    // ═══════════════════════════════════════════════════════════════
+    // Send callback to Rex when REX call completes
+    if (isRexCall && isEndEvent && conversationId) {
+      console.log('\n🔔 Sending REX call completion callback...');
+      await sendRexCallbackNotification(conversationId, req.body);
+
+      // Decrement tenant concurrency counter
+      const rexTenantId = dynamicVariables.tenant_id || tenantSlug;
+      if (rexTenantId) {
+        await decrementRexConcurrency(rexTenantId);
+      }
     }
 
     // Log note creation as CRM action — skipped for NL workflow calls since
@@ -2158,3 +2175,339 @@ export const handleInactivityCallback = async (req: Request, res: Response): Pro
     });
   }
 };
+
+/**
+ * REX Agent Server Tool — Save Call Results
+ * Called by the ElevenLabs agent during the call to store classification,
+ * summary, and gathering results. Data is later combined with the
+ * conversation.ended webhook to send the full callback to Rex.
+ */
+export const handleRexCallResults = async (req: Request, res: Response): Promise<void> => {
+  try {
+    console.log('\n🦖 ════════════════════════════════════════════════════');
+    console.log('🦖 REX CALL RESULTS - Server Tool Callback');
+    console.log('🦖 ════════════════════════════════════════════════════');
+    console.log('⏰ Time:', new Date().toISOString());
+    console.log('📦 Raw Body:', JSON.stringify(req.body, null, 2));
+
+    const {
+      classification,
+      confidence,
+      summary,
+      gathering_results,
+      conversation_id,
+    } = req.body;
+
+    console.log('\n📋 Extracted Data:');
+    console.log(`   Conversation ID: ${conversation_id || 'not provided'}`);
+    console.log(`   Classification: ${classification || 'not provided'}`);
+    console.log(`   Confidence: ${confidence ?? 'not provided'}`);
+    console.log(`   Summary: ${summary ? summary.substring(0, 100) + '...' : 'not provided'}`);
+    console.log(`   Gathering Results: ${gathering_results || 'not provided'}`);
+
+    if (!conversation_id) {
+      console.log('   ⚠️ No conversation_id provided');
+      res.status(400).json({
+        success: false,
+        error: 'conversation_id is required',
+      });
+      return;
+    }
+
+    // Parse gathering_results if it's a JSON string
+    let parsedGatheringResults = null;
+    if (gathering_results) {
+      try {
+        parsedGatheringResults = typeof gathering_results === 'string'
+          ? JSON.parse(gathering_results)
+          : gathering_results;
+      } catch {
+        console.log('   ⚠️ Could not parse gathering_results, storing as-is');
+        parsedGatheringResults = gathering_results;
+      }
+    }
+
+    // Parse confidence as a float
+    const parsedConfidence = confidence !== undefined && confidence !== null
+      ? parseFloat(String(confidence))
+      : null;
+
+    // Find and update the CallLog
+    const callLog = await prisma.callLog.findFirst({
+      where: { conversationId: conversation_id },
+    });
+
+    if (callLog) {
+      await prisma.callLog.update({
+        where: { id: callLog.id },
+        data: {
+          rexClassification: classification || null,
+          rexConfidence: parsedConfidence,
+          rexSummary: summary || null,
+          rexGatheringResults: parsedGatheringResults,
+        },
+      });
+      console.log(`   ✅ Updated CallLog: ${callLog.id}`);
+    } else {
+      console.log(`   ⚠️ No CallLog found for conversation: ${conversation_id}`);
+    }
+
+    await loggingService.logWebhook({
+      webhookType: 'ELEVENLABS_TOOL',
+      eventType: 'rex_call_results',
+      conversationId: conversation_id,
+      agentId: config.elevenlabs.rexAgentId,
+      status: 'SUCCESS',
+      payload: req.body,
+    });
+
+    res.json({
+      success: true,
+      message: 'Call results saved successfully. Thank the caller for their time and end the call.',
+      data: {
+        conversation_id,
+        classification_received: !!classification,
+        summary_received: !!summary,
+        gathering_results_received: !!parsedGatheringResults,
+        saved_at: new Date().toISOString(),
+      },
+    });
+
+  } catch (error: any) {
+    console.error('❌ Error in REX call results callback:', error);
+
+    await loggingService.logError({
+      errorType: 'EXTERNAL_SERVICE',
+      severity: 'HIGH',
+      source: 'webhookController.handleRexCallResults',
+      message: error.message || 'Failed to save REX call results',
+      stack: error.stack,
+      endpoint: req.path,
+      requestData: req.body,
+    });
+
+    res.status(500).json({
+      success: false,
+      error: 'Failed to save call results',
+      message: 'There was an issue saving the results. Please try again.',
+    });
+  }
+};
+
+/**
+ * Send REX Call Completion Callback
+ * POSTs call results to Rex's callbackUrl when a REX call completes
+ */
+const REX_CALLBACK_RETRY_DELAYS = [5000, 30000, 120000]; // 5s, 30s, 120s
+
+/**
+ * POST with exponential backoff retry (3 attempts).
+ * Throws after all retries are exhausted.
+ */
+async function postWithRetry(url: string, payload: any, conversationId: string) {
+  let lastError: any;
+
+  for (let attempt = 0; attempt <= REX_CALLBACK_RETRY_DELAYS.length; attempt++) {
+    try {
+      const response = await axios.post(url, payload, {
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': 'AgentX-Webhook/1.0',
+        },
+        timeout: 10000,
+      });
+      return response;
+    } catch (error: any) {
+      lastError = error;
+      const isLastAttempt = attempt >= REX_CALLBACK_RETRY_DELAYS.length;
+
+      if (isLastAttempt) break;
+
+      const delay = REX_CALLBACK_RETRY_DELAYS[attempt];
+      console.log(`   ⚠️ Callback attempt ${attempt + 1} failed (${error.message}). Retrying in ${delay / 1000}s...`);
+
+      await new Promise(resolve => setTimeout(resolve, delay));
+    }
+  }
+
+  throw lastError;
+}
+
+async function sendRexCallbackNotification(conversationId: string, webhookData: any): Promise<void> {
+  try {
+    // Fetch the call log to get the callbackUrl and other REX-specific data
+    const callLog = await prisma.callLog.findFirst({
+      where: { conversationId },
+      select: {
+        id: true,
+        callbackUrl: true,
+        callPurpose: true,
+        gatheringGoals: true,
+        escalationId: true,
+        status: true,
+        duration: true,
+        callSuccessful: true,
+        transcriptSummary: true,
+        failureReason: true,
+        initiatedAt: true,
+        completedAt: true,
+        phoneNumber: true,
+        ownerName: true,
+        dealId: true,
+        barrierxUserId: true,
+        tenantSlug: true,
+        callSid: true,
+        rexClassification: true,
+        rexConfidence: true,
+        rexSummary: true,
+        rexGatheringResults: true,
+      },
+    });
+
+    if (!callLog || !callLog.callbackUrl) {
+      console.log('   ⚠️  No callbackUrl found for REX call, skipping callback');
+      return;
+    }
+
+    const data = webhookData.data || {};
+    const metadata = data.metadata || {};
+
+    const outcome = determineCallOutcome(callLog.status, metadata);
+
+    // Use server tool data (populated by agent during the call), fall back to defaults
+    const classification = callLog.rexClassification || null;
+    const confidence = callLog.rexConfidence ?? 0;
+    const summary = callLog.rexSummary || callLog.transcriptSummary || '';
+    const gatheringResults = (callLog.rexGatheringResults as any[]) || [];
+
+    // Build callback payload matching Rex's expected format
+    const callbackPayload = {
+      conversationId: conversationId,
+      callSid: callLog.callSid || metadata.phone_call?.call_sid || null,
+      escalationId: callLog.escalationId || null,
+      dealId: callLog.dealId,
+      barrierxUserId: callLog.barrierxUserId,
+      tenantId: callLog.tenantSlug,
+
+      outcome: outcome,
+      classification: outcome === 'ANSWERED' ? classification : null,
+      confidence: outcome === 'ANSWERED' ? confidence : 0,
+
+      summary: summary,
+
+      gatheringResults: gatheringResults,
+
+      callMeta: {
+        duration: callLog.duration || 0,
+        startedAt: callLog.initiatedAt.toISOString(),
+        endedAt: callLog.completedAt?.toISOString() || new Date().toISOString(),
+      },
+    };
+
+    console.log(`   📤 Posting callback to: ${callLog.callbackUrl}`);
+
+    // POST to Rex's callback URL with retry logic (3x exponential backoff: 5s, 30s, 120s)
+    const response = await postWithRetry(callLog.callbackUrl, callbackPayload, conversationId);
+
+    console.log(`   ✅ Callback sent successfully (${response.status})`);
+
+    // Log successful callback
+    await loggingService.logActivity({
+      activityType: 'WEBHOOK_RECEIVED',
+      status: 'SUCCESS',
+      conversationId,
+      metadata: {
+        webhookSent: true,
+        callbackUrl: callLog.callbackUrl,
+        responseStatus: response.status,
+        escalationId: callLog.escalationId,
+        outcome: outcome,
+      },
+    });
+
+  } catch (error: any) {
+    console.error('   ❌ Failed to send REX callback after all retries:', error.message);
+
+    // Log callback failure
+    await loggingService.logError({
+      errorType: 'EXTERNAL_SERVICE',
+      severity: 'HIGH',
+      source: 'webhookController.sendRexCallbackNotification',
+      message: error.message || 'Failed to send REX callback after 3 retries',
+      stack: error.stack,
+      requestData: {
+        conversationId,
+        callbackUrl: error.config?.url,
+      },
+    });
+  }
+}
+
+/**
+ * Determine call outcome from status and metadata
+ * Maps to: ANSWERED | VOICEMAIL | NO_ANSWER | BUSY | FAILED
+ */
+function determineCallOutcome(status: string, metadata: any): string {
+  const terminationReason = (metadata.termination_reason || '').toLowerCase();
+  const voicemailDetected = metadata?.voicemail_detection?.used === true ||
+    terminationReason.includes('voicemail');
+
+  if (voicemailDetected) {
+    return 'VOICEMAIL';
+  }
+
+  switch (status) {
+    case 'COMPLETED':
+      return 'ANSWERED';
+    case 'NO_ANSWER':
+      return 'NO_ANSWER';
+    case 'BUSY':
+      return 'BUSY';
+    case 'FAILED':
+    case 'CANCELLED':
+      return 'FAILED';
+    default:
+      if (terminationReason.includes('no_answer') || terminationReason.includes('no answer')) {
+        return 'NO_ANSWER';
+      }
+      if (terminationReason.includes('busy')) {
+        return 'BUSY';
+      }
+      return 'FAILED';
+  }
+}
+
+/**
+ * Extract answers to gathering goals from transcript and analysis
+ * NOTE: This is a placeholder - will be replaced by server tool data
+ */
+function extractGatheringGoalsAnswers(
+  gatheringGoals: any,
+  transcript: any[],
+  analysis: any
+): Record<string, string> | null {
+  if (!gatheringGoals || (Array.isArray(gatheringGoals) && gatheringGoals.length === 0)) {
+    return null;
+  }
+
+  const goals = Array.isArray(gatheringGoals) ? gatheringGoals : [];
+
+  // Try to extract from data_collection if available
+  const dataCollection = analysis.data_collection || {};
+
+  const answers: Record<string, string> = {};
+
+  // Simple extraction: map gathering goals to data collection fields or transcript
+  goals.forEach((goal: string, index: number) => {
+    const key = `goal_${index + 1}`;
+
+    // Check if there's a matching field in data_collection
+    const answer = dataCollection[`gathering_goal_${index + 1}`] ||
+      dataCollection[goal.toLowerCase().replace(/\s+/g, '_')] ||
+      'Not explicitly answered in call';
+
+    answers[key] = answer;
+  });
+
+  return answers;
+}

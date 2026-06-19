@@ -10,6 +10,7 @@ import {
   Calendar,
   ChevronRight,
   FileText,
+  Globe,
   MessageSquare,
   Phone,
   SearchCode,
@@ -71,6 +72,15 @@ const mainNavItems = [
   },
 ];
 
+// External API sub-navigation items
+const externalApiNavItems = [
+  {
+    title: 'REX Calls',
+    url: '/app/admin/external-api/rex-calls',
+    icon: Phone,
+  },
+];
+
 // Logs sub-navigation items
 const logsNavItems = [
   {
@@ -125,6 +135,7 @@ export function AdminSidebar() {
   };
 
   const isLogsActive = location.pathname.startsWith('/app/admin/logs');
+  const isExternalApiActive = location.pathname.startsWith('/app/admin/external-api');
 
   return (
     <Sidebar collapsible="icon" className="border-r border-default">
@@ -173,12 +184,46 @@ export function AdminSidebar() {
                     tooltip={item.title}
                   >
                     <button onClick={() => navigate(item.url)}>
-                      <item.icon />
+                      <item.icon size={18} />
                       <span>{item.title}</span>
                     </button>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
+
+              {/* External API collapsible menu */}
+              <Collapsible
+                asChild
+                defaultOpen={isExternalApiActive}
+                className="group/collapsible"
+              >
+                <SidebarMenuItem>
+                  <CollapsibleTrigger asChild>
+                    <SidebarMenuButton tooltip="External API" isActive={isExternalApiActive}>
+                      <Globe size={18} />
+                      <span>External API</span>
+                      <ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
+                    </SidebarMenuButton>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                    <SidebarMenuSub>
+                      {externalApiNavItems.map((item) => (
+                        <SidebarMenuSubItem key={item.title}>
+                          <SidebarMenuSubButton
+                            asChild
+                            isActive={isActive(item.url)}
+                          >
+                            <button onClick={() => navigate(item.url)}>
+                              <item.icon size={18} />
+                              <span>{item.title}</span>
+                            </button>
+                          </SidebarMenuSubButton>
+                        </SidebarMenuSubItem>
+                      ))}
+                    </SidebarMenuSub>
+                  </CollapsibleContent>
+                </SidebarMenuItem>
+              </Collapsible>
 
               {/* Logs collapsible menu */}
               <Collapsible
@@ -189,7 +234,7 @@ export function AdminSidebar() {
                 <SidebarMenuItem>
                   <CollapsibleTrigger asChild>
                     <SidebarMenuButton tooltip="Logs" isActive={isLogsActive}>
-                      <Activity />
+                      <Activity size={18} />
                       <span>Logs</span>
                       <ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
                     </SidebarMenuButton>
@@ -203,7 +248,7 @@ export function AdminSidebar() {
                             isActive={isActive(item.url)}
                           >
                             <button onClick={() => navigate(item.url)}>
-                              <item.icon className="size-4" />
+                              <item.icon size={18} />
                               <span>{item.title}</span>
                             </button>
                           </SidebarMenuSubButton>
@@ -228,7 +273,7 @@ export function AdminSidebar() {
               tooltip="Settings"
             >
               <button onClick={() => navigate('/app/admin/settings')}>
-                <Settings />
+                <Settings size={18} />
                 <span>Settings</span>
               </button>
             </SidebarMenuButton>

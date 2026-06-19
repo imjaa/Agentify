@@ -8,10 +8,25 @@ export interface RexCallPayload {
   tenantId: string;
   timezone: string;
   utcOffset: number;
+  callPurpose: string;
+  gatheringGoals?: string[];
+  escalationId?: string;
+  maxDurationSeconds?: number;
 }
 
 export const triggerRexCall = async (payload: RexCallPayload) => {
-  const { phoneNumber, callerName, context, tenantId, timezone, utcOffset } = payload;
+  const { 
+    phoneNumber, 
+    callerName, 
+    context, 
+    tenantId, 
+    timezone, 
+    utcOffset,
+    callPurpose,
+    gatheringGoals,
+    escalationId,
+    maxDurationSeconds
+  } = payload;
 
   const apiKey = config.elevenlabs.apiKey;
   const agentId = config.elevenlabs.rexAgentId;
@@ -34,8 +49,20 @@ export const triggerRexCall = async (payload: RexCallPayload) => {
     timezone: timezone,
     utc_offset: String(utcOffset),
     call_type: 'REX',
+    call_purpose: callPurpose,
     current_datetime_utc: new Date().toISOString(),
   };
+
+  // Add optional fields if provided
+  if (gatheringGoals && gatheringGoals.length > 0) {
+    dynamicVariables.gathering_goals = JSON.stringify(gatheringGoals);
+  }
+  if (escalationId) {
+    dynamicVariables.escalation_id = escalationId;
+  }
+  if (maxDurationSeconds) {
+    dynamicVariables.max_duration_seconds = String(maxDurationSeconds);
+  }
 
   const response = await axios.post(
     'https://api.elevenlabs.io/v1/convai/twilio/outbound-call',

@@ -22,5 +22,8 @@ router.post('/info-gathering/zero-score', webhookController.handleZeroScoreCallb
 router.post('/info-gathering/lost-deal', webhookController.handleLostDealCallback);
 router.post('/info-gathering/inactivity', webhookController.handleInactivityCallback);
 
+// REX Agent Server Tool — called by agent at end of call to save results
+router.post('/rex/call-results', webhookController.handleRexCallResults);
+
 export default router;
 

@@ -62,7 +62,7 @@ const UserCallsLog: React.FC = () => {
     id: log.id,
     activityType: log.callType.toLowerCase().replace('_', '-'),
     dealName: log.dealName || 'Unknown Deal',
-    dealId: log.dealId,
+    dealId: log.dealId || '',
     companyName: log.phoneNumber, // Fallback as we don't have company name in logs
     ownerName: log.userName || 'Unknown User',
     date: log.initiatedAt,
@@ -81,8 +81,8 @@ const UserCallsLog: React.FC = () => {
     parentCallId: log.parentCallId,
 
     // Tier 1: Meeting/Deal context
-    meetingId: log.meetingId,
-    meetingTitle: log.meetingTitle,
+    meetingId: log.meetingId || '',
+    meetingTitle: log.meetingTitle || '',
 
     // Tier 1: Call direction
     callDirection: log.callDirection || 'OUTBOUND',
