@@ -12,7 +12,7 @@ export interface CallLog {
     id: string;
     conversationId?: string;
     callSid?: string;
-    callType: 'PRE_CALL' | 'POST_CALL';
+    callType: 'PRE_CALL' | 'POST_CALL' | 'REX' | string;
     callDirection?: 'INBOUND' | 'OUTBOUND';
     userId: string;
     userName: string;
@@ -21,14 +21,14 @@ export interface CallLog {
     hubspotOwnerId?: string;
     tenantSlug?: string;
     tenantName?: string;
-    dealId: string;
+    dealId?: string | null;
     dealName: string;
-    meetingId: string;
-    meetingTitle: string;
+    meetingId?: string | null;
+    meetingTitle?: string | null;
     phoneNumber: string;
     ownerName?: string;
     agentId?: string;
-    triggerSource: 'MANUAL' | 'SCHEDULED' | 'RETRY' | 'WEBHOOK';
+    triggerSource: 'MANUAL' | 'SCHEDULED' | 'RETRY' | 'WEBHOOK' | 'API' | string;
     triggerUserId?: string;
     status: 'INITIATED' | 'RINGING' | 'ANSWERED' | 'COMPLETED' | 'FAILED' | 'NO_ANSWER' | 'BUSY';
     initiatedAt: string;
@@ -45,6 +45,17 @@ export interface CallLog {
     webhookData?: any;
     createdAt: string;
     updatedAt: string;
+    // REX external API fields
+    callPurpose?: 'FOLLOW_UP' | 'RE_ENGAGEMENT' | 'PRE_MEETING' | 'INFO_GATHERING' | string;
+    context?: string;
+    gatheringGoals?: string[] | any;
+    escalationId?: string;
+    callbackUrl?: string;
+    maxDurationSeconds?: number;
+    rexClassification?: string;
+    rexConfidence?: number;
+    rexSummary?: string;
+    rexGatheringResults?: Array<{ goal: string; answer: string }> | any;
 }
 
 export interface ActivityLog {

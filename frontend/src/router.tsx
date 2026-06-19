@@ -173,6 +173,7 @@ const router = createBrowserRouter([
       { path: 'barrierx-info', element: <BarrierXInfo /> },
       { path: 'agentx-investigations', element: <AgentXInvestigations /> },
       { path: 'workflows', element: <SimpleWorkflow /> },
+      { path: 'external-api/rex-calls', element: <CallsLog callTypeFilter="REX" title="REX Calls" showRexDetails emptyMessage="REX external API calls will appear here once triggered via the Calls API" /> },
       {
         path: 'logs',
         element: <LogsLayout />,
