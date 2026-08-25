@@ -42,6 +42,15 @@ const formatTimestamp = (ts?: string) => {
   });
 };
 
+const formatCallDate = (ts?: string) => {
+  if (!ts) return { date: '--', time: '' };
+  const d = new Date(ts);
+  return {
+    date: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+    time: d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true }),
+  };
+};
+
 const getNextAction = (log: CallLog): string => {
   if (log.status === 'FAILED' || log.status === 'NO_ANSWER') return 'Retry call';
   if (log.status === 'BUSY') return 'Schedule retry';
@@ -90,7 +99,7 @@ interface ExpandedCallRowProps {
 
 const ExpandedCallRow = ({ log, onViewDetails }: ExpandedCallRowProps) => (
   <TableRow className="bg-white hover:bg-white border-b-0">
-    <TableCell colSpan={6} className="p-0 border-b border-default">
+    <TableCell colSpan={7} className="p-0 border-b border-default">
       <div className="relative px-5 pb-5 pt-2">
         <div className="absolute left-0 top-0 bottom-0 w-0.5 bg-[#DB475D]" />
 
@@ -301,6 +310,9 @@ const CallsTable = ({ logs, onViewDetails }: CallsTableProps) => {
                 Duration
               </TableHead>
               <TableHead className="text-left py-3 px-3 text-[11px] font-semibold text-subtle tracking-wider whitespace-nowrap">
+                Date
+              </TableHead>
+              <TableHead className="text-left py-3 px-3 text-[11px] font-semibold text-subtle tracking-wider whitespace-nowrap">
                 Call Type
               </TableHead>
               <TableHead className="text-left py-3 px-3 text-[11px] font-semibold text-subtle tracking-wider rounded-tr-xl whitespace-nowrap">
@@ -381,6 +393,10 @@ const CallRow = ({ log, isExpanded, onToggle, onViewDetails }: CallRowProps) => 
       </TableCell>
       <TableCell className="py-4 px-3">
         <span className="text-sm font-medium text-heading">{formatDuration(log.duration)}</span>
+      </TableCell>
+      <TableCell className="py-4 px-3 whitespace-nowrap">
+        <span className="block text-sm font-medium text-heading">{formatCallDate(log.initiatedAt).date}</span>
+        <span className="block text-xs text-subtle leading-tight">{formatCallDate(log.initiatedAt).time}</span>
       </TableCell>
       <TableCell className="py-4 px-3">
         <span className={cn('inline-flex px-2.5 py-1 text-xs font-medium rounded-lg', CALL_TYPE_STYLES[log.callType])}>
