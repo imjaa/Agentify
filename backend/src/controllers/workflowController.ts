@@ -141,7 +141,11 @@ export const testParsePrompt = async (req: AuthenticatedRequest, res: Response) 
     const startTime = Date.now();
 
     // Step 1: Parse prompt using new simplified system
-    const intent = await parseIntent(prompt);
+    const intent = await parseIntent(prompt, {
+      tenantId: req.user?.tenantSlug,
+      userId,
+      taskName: 'intent_parsing',
+    });
 
     // Step 2: Validate intent
     const validation = validateIntent(intent);
@@ -354,7 +358,11 @@ export const parseIntentEndpoint = async (req: AuthenticatedRequest, res: Respon
     console.log(`🤖 Parsing intent for prompt: "${prompt.substring(0, 100)}..."`);
 
     // Parse intent using LLM
-    const intent = await parseIntent(prompt);
+    const intent = await parseIntent(prompt, {
+      tenantId: req.user?.tenantSlug,
+      userId: req.user?.userId,
+      taskName: 'intent_parsing',
+    });
 
     // Validate intent
     const validation = validateIntent(intent);
@@ -506,7 +514,11 @@ export const runSimpleWorkflow = async (req: AuthenticatedRequest, res: Response
     console.log(`🔄 Running complete simple workflow for: "${prompt.substring(0, 100)}..." (tenant: ${tenantSlug})`);
 
     // Step 1: Parse intent
-    const intent = await parseIntent(prompt);
+    const intent = await parseIntent(prompt, {
+      tenantId: tenantSlug,
+      userId,
+      taskName: 'intent_parsing',
+    });
     const validation = validateIntent(intent);
     if (!validation.valid) {
       return res.status(400).json({ 

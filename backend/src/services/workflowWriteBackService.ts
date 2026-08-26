@@ -117,6 +117,8 @@ const CLASSIFICATION_MIN_TRANSCRIPT_TURNS = 2;
 // HELPERS
 // ============================================
 
+const nn = (s: string | null | undefined): string | undefined => s || undefined;
+
 type TranscriptTurn = { role?: string; message?: string };
 
 function normalizeTranscript(raw: unknown): TranscriptTurn[] {
@@ -219,6 +221,10 @@ async function classifyOutcome(args: {
   dealName: string | null;
   dealStage: string | null;
   company: string | null;
+  /** BarrierX tenant slug – forwarded to analytics as tenant_id. */
+  tenantSlug: string;
+  /** BarrierX platform UUID – forwarded to analytics as user_id. */
+  barrierxUserId: string | null | undefined;
 }): Promise<WorkflowCallClassification | null> {
   if (args.rawTranscript.length < CLASSIFICATION_MIN_TRANSCRIPT_TURNS) {
     // Transcripts with 0-1 turns carry no meaningful signal — the
@@ -269,6 +275,11 @@ ${transcriptText}`;
       schema: ClassificationSchema,
       modelType: 'chat',
       temperature: 0.2,
+      ctx: {
+        tenantId: args.tenantSlug,
+        userId: args.barrierxUserId || undefined,
+        taskName: 'workflow_call_classification',
+      },
     });
     console.log(
       `✅ [writeBack] Classified as ${classification.outcome} (confidence=${classification.confidence.toFixed(2)})`,
@@ -409,6 +420,8 @@ export async function processOutcome(args: {
       dealName: record.dealName,
       dealStage: null,
       company: null,
+      tenantSlug: nn(record.tenantSlug) || 'agentx',
+      barrierxUserId: record.barrierxUserId,
     });
     if (result) {
       classification = result;

@@ -17,13 +17,7 @@ const MAX_EVENTS_PER_REQUEST = 100;
 const MAX_BODY_BYTES = 512 * 1024; // 512 KB
 const REQUEST_TIMEOUT_MS = 2_000;
 
-export interface AnalyticsEvent {
-  type: 'api' | 'frontend' | 'llm';
-  timestamp: string;
-  [key: string]: unknown;
-}
-
-let buffer: AnalyticsEvent[] = [];
+let buffer: Record<string, unknown>[] = [];
 let flushTimer: ReturnType<typeof setInterval> | null = null;
 let isFlushing = false;
 
@@ -35,14 +29,14 @@ function isConfigured(): boolean {
   );
 }
 
-function estimateBodyBytes(events: AnalyticsEvent[]): number {
+function estimateBodyBytes(events: Record<string, unknown>[]): number {
   return Buffer.byteLength(JSON.stringify({ events }), 'utf8');
 }
 
-async function sendBatch(events: AnalyticsEvent[]): Promise<void> {
+async function sendBatch(events: Record<string, unknown>[]): Promise<void> {
   if (events.length === 0) return;
   if (!isConfigured()) return;
-  if (isFlushing) return; // avoid concurrent flushes
+  if (isFlushing) return;
 
   isFlushing = true;
 
@@ -58,7 +52,6 @@ async function sendBatch(events: AnalyticsEvent[]): Promise<void> {
       maxRedirects: 0,
       transformRequest: [(data: string) => data],
     });
-
   } catch (error: any) {
     console.warn(
       `[barrierx-analytics] ingest failed (${events.length} events):`,
@@ -72,8 +65,8 @@ async function sendBatch(events: AnalyticsEvent[]): Promise<void> {
 function flush(): void {
   if (buffer.length === 0) return;
 
-  const chunks: AnalyticsEvent[][] = [];
-  let current: AnalyticsEvent[] = [];
+  const chunks: Record<string, unknown>[][] = [];
+  let current: Record<string, unknown>[] = [];
 
   for (const event of buffer) {
     current.push(event);
@@ -113,7 +106,10 @@ function stopTimer(): void {
 
 // ── Public API ───────────────────────────────────────────────────────
 
-export function trackEvent(event: AnalyticsEvent): void {
+/**
+ * Enqueue a single event for analytics ingest.
+ */
+export function trackEvent(event: Record<string, unknown>): void {
   if (!isConfigured()) return;
 
   buffer.push(event);
@@ -125,17 +121,26 @@ export function trackEvent(event: AnalyticsEvent): void {
   startTimer();
 }
 
-export function trackEvents(events: AnalyticsEvent[]): void {
+/**
+ * Enqueue multiple events at once (e.g., from a batch endpoint).
+ */
+export function trackEvents(events: Record<string, unknown>[]): void {
   for (const event of events) {
     trackEvent(event);
   }
 }
 
+/**
+ * Immediately flush all buffered events. Useful in tests or graceful shutdown.
+ */
 export async function flushNow(): Promise<void> {
   flush();
   await new Promise((r) => setTimeout(r, 50));
 }
 
+/**
+ * Graceful shutdown hook — call from process.on('SIGTERM') / ('SIGINT').
+ */
 export function shutdownAnalytics(): void {
   stopTimer();
   flush();

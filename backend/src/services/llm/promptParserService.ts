@@ -4,7 +4,7 @@
  */
 
 import { z } from 'zod';
-import { generateStructuredOutput } from './deepseekService';
+import { generateStructuredOutput, type AnalyticsContext } from './deepseekService';
 
 // ============================================
 // SIMPLIFIED SCHEMAS
@@ -85,7 +85,7 @@ export const detectPromptInjection = (prompt: string): { isSafe: boolean; saniti
 /**
  * Parse natural language prompt into simple intent
  */
-export const parseIntent = async (nlPrompt: string): Promise<SimpleIntent> => {
+export const parseIntent = async (nlPrompt: string, ctx?: AnalyticsContext): Promise<SimpleIntent> => {
   // Step 1: Basic security check
   console.log('🔒 Checking for prompt injection...');
   const injectionCheck = detectPromptInjection(nlPrompt);
@@ -199,6 +199,7 @@ Return a simple intent structure with clear targeting criteria and professional 
       schema: SimpleIntentSchema,
       temperature: 0.1, // Lower temperature for more consistent, precise intent parsing
       modelType: 'chat',
+      ctx: { ...ctx, taskName: ctx?.taskName || 'intent_parsing' },
     });
 
     console.log('✅ Intent parsed successfully');

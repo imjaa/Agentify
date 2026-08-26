@@ -375,6 +375,11 @@ Be specific with deal names, amounts, and owner names. Keep it concise and actio
       temperature: 0.4,
       maxTokens: 1500,
       modelType: 'chat',
+      ctx: {
+        tenantId: req.user?.tenantSlug,
+        userId: req.user?.userId,
+        taskName: 'deal_summary',
+      },
     });
 
     res.json({ ok: true, summary: text });
