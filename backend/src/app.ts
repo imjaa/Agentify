@@ -15,6 +15,7 @@ import workflowRoutes from './routes/workflowRoutes';
 import billingRoutes from './routes/billingRoutes';
 import adminUserRoutes from './routes/adminUserRoutes';
 import { errorHandler } from './middlewares/errorHandler';
+import { barrierxAnalyticsMiddleware } from './middlewares/analyticsMiddleware';
 import { config } from './config/env';
 
 const app: Application = express();
@@ -48,6 +49,9 @@ app.use((req, res, next) => {
   }
 });
 app.use(express.urlencoded({ extended: true }));
+
+// BarrierX Analytics – global API request tracking.
+app.use(barrierxAnalyticsMiddleware);
 
 // Routes
 app.use('/api/auth', authRoutes);
@@ -111,7 +115,7 @@ app.use('/docs', (req: Request, res: Response, next: NextFunction) => {
   return res.status(401).json({ error: 'Unauthorized' });
 }, express.static(docsDir));
 
-// Health check
+// Health check (skipped by analyticsMiddleware via SKIP_PATHS)
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
