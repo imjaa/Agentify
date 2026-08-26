@@ -22,6 +22,12 @@ export const config = {
     baseUrl: process.env.BARRIERX_BASE_URL || 'https://platform.barrierx.ai',
     apiKey: process.env.BARRIERX_API_KEY || '',
   },
+  barrierxAnalytics: {
+    // For rollback: set BARRIERX_ANALYTICS_ENABLED=false to disable all analytics emission.
+    enabled: process.env.BARRIERX_ANALYTICS_ENABLED !== 'false',
+    url: (process.env.BARRIERX_ANALYTICS_URL || '').replace(/\/$/, ''),
+    ingestSecret: process.env.BARRIERX_ANALYTICS_INGEST_SECRET || '',
+  },
   elevenlabs: {
     apiKey: process.env.ELEVENLABS_KEY || '',
     preAgentId: process.env.ELEVENLABS_PRE_AGENT_ID || '',
