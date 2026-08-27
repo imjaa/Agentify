@@ -14,6 +14,7 @@ import externalCallsRoutes from './routes/externalCallsRoutes';
 import workflowRoutes from './routes/workflowRoutes';
 import billingRoutes from './routes/billingRoutes';
 import adminUserRoutes from './routes/adminUserRoutes';
+import ingestRoutes from './routes/ingestRoutes';
 import { errorHandler } from './middlewares/errorHandler';
 import { barrierxAnalyticsMiddleware } from './middlewares/analyticsMiddleware';
 import { config } from './config/env';
@@ -63,6 +64,7 @@ app.use('/api/deals', dealRoutes); // Admin deal management routes
 app.use('/api/workflows', workflowRoutes); // Text-to-workflow engine routes
 app.use('/api/billing', billingRoutes); // Billing & subscription routes
 app.use('/api/admin/users', adminUserRoutes); // SUPER_ADMIN platform user management
+app.use('/api/ingest', ingestRoutes); // Frontend analytics proxy → BarrierX
 
 // External API routes (service-to-service)
 app.use('/api/external/v1/logs', externalLogsRoutes);

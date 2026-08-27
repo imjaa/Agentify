@@ -13,7 +13,7 @@ import { config } from '../config/env';
 
 // ── Routes to skip (never send analytics for these) ──────────────────
 
-const SKIP_PATHS = ['/api/health', '/api/billing/webhook'];
+const SKIP_PATHS = ['/api/health', '/api/billing/webhook', '/api/ingest'];
 
 // ── Middleware ────────────────────────────────────────────────────────
 
