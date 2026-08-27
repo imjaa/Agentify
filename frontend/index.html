@@ -12,6 +12,17 @@
   <body>
     <div id="root"></div>
     <script type="module" src="/src/index.tsx"></script>
+    <!--
+      BarrierX Analytics tracker.
+      - data-endpoint: sends events to AgentX /api/ingest (same-origin proxy)
+      - data-secret: public dummy value; the real ingest secret stays server-side
+      - The proxy authenticates via JWT and overwrites tenant_id / user_id
+    -->
+    <script
+      defer
+      src="https://analytics.barrierx.ai/tracker.js"
+      data-endpoint="/api/ingest"
+      data-secret="public-frontend"
+    ></script>
   </body>
 </html>
-
