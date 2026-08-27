@@ -41,6 +41,7 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import api from '@/services/api';
 import { toast } from 'sonner';
+import { trackAction } from '@/config/analytics';
 import { DEAL_STAGES } from '@/config/dealStages';
 import { useTenantDeals, type TenantDeal } from '@/hooks/useTenantDeals';
 import {
@@ -483,6 +484,7 @@ const AddWorkflowModal = ({ onClose, activeExecution, onExecutionChange }: AddWo
       }
     } catch (err: any) {
       const msg = err.response?.data?.error || err.message;
+      trackAction('agent_run_failed', { error: msg, step: 'parsing' });
       setStep('prompt');
       if (msg.includes('security') || msg.includes('injection')) {
         setError({ title: 'Your prompt contains potentially unsafe content.', suggestion: 'Try rephrasing your request in simpler terms.' });
@@ -527,6 +529,7 @@ const AddWorkflowModal = ({ onClose, activeExecution, onExecutionChange }: AddWo
 
       onExecutionChange?.();
 
+      trackAction('agent_run_completed', { executionId: execData.id, targets: approvalData.targets.count });
       setSubsteps((prev) => ({
         ...prev,
         executing: { status: 'complete', message: 'Engine started — calls will run in scheduled batches' },
@@ -536,6 +539,7 @@ const AddWorkflowModal = ({ onClose, activeExecution, onExecutionChange }: AddWo
     } catch (err: any) {
       const isWarning = err.response?.status === 409 || err.response?.data?.warning;
       const msg = err.response?.data?.error || err.message;
+      trackAction('agent_run_failed', { error: msg, step: 'execution' });
       setStep('approval');
       setError({
         title: isWarning ? 'Outside calling hours' : 'Failed to start the workflow.',

@@ -19,6 +19,7 @@ import React, { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
 import * as meetingService from '../services/meetingService';
+import { trackAction } from '@/config/analytics';
 import * as userService from '../services/userService';
 import { Meeting } from '../types';
 import LogsOverview from './Admin/LogsOverview';
@@ -194,6 +195,11 @@ const MeetingsPage: React.FC = () => {
         }
       }
 
+      trackAction('voice_call_started', {
+        meetingId: confirmModal.meeting?.id,
+        dealId: confirmModal.meeting?.dealId,
+        callType: confirmModal.type,
+      });
       closeConfirmation();
     } catch (err: any) {
       toast.error('Failed to trigger call', {

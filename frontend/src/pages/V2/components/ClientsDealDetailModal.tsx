@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import type { Deal, GatheringType } from '@/services/dealService';
 import * as dealService from '@/services/dealService';
+import { trackAction } from '@/config/analytics';
 
 // ── Gathering type configuration ────────────────────────────────
 
@@ -282,6 +283,7 @@ const InfoGatheringActions = ({ deal, onCallTriggered }: { deal: Deal; onCallTri
         toast.success(`${GATHERING_CONFIG[type].shortLabel} call triggered!`, {
           description: `Calling ${deal.owner?.name || 'owner'} for "${deal.dealName}"`,
         });
+        trackAction('voice_call_started', { dealId: deal.id, gatheringType: type });
         onCallTriggered?.();
       } else {
         toast.error('Failed to trigger call', { description: result.error || 'Unknown error' });

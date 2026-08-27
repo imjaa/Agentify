@@ -53,6 +53,7 @@ import {
 } from '../../components/ui/alert-dialog';
 import { toast } from 'sonner';
 import * as dealService from '../../services/dealService';
+import { trackAction } from '@/config/analytics';
 import { Deal, GatheringType } from '../../services/dealService';
 import { MetricCard } from '../User/Logs/components/AnalyticsCharts';
 import { Card } from '../../components/ui/card';
@@ -132,6 +133,7 @@ const ClientsDeals: React.FC = () => {
         toast.success(`${gatheringTypeConfig[type].label} call triggered!`, {
           description: `Calling ${deal.owner?.name || 'owner'} for "${deal.dealName}"`,
         });
+        trackAction('voice_call_started', { dealId: deal.id, gatheringType: type });
       } else {
         toast.error('Failed to trigger call', { description: result.error || 'Unknown error' });
       }

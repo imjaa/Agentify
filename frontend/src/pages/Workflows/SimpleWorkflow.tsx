@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Loader2, Play, Search, Users, CheckCircle, Circle, AlertCircle, AlertTriangle, RotateCcw, ChevronDown, Info } from 'lucide-react';
 import api from '@/services/api';
+import { trackAction } from '@/config/analytics';
 import { Textarea } from '@/components/ui/textarea';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 
@@ -288,6 +289,7 @@ export default function SimpleWorkflow() {
           parsing: { status: 'error', message: 'Failed to process workflow' }
         }
       }));
+      trackAction('agent_run_failed', { error: error.message, step: 'parsing' });
       showUserFriendlyError('execute workflow', error);
     } finally {
       setLoading(prev => ({ ...prev, running: false }));
@@ -333,6 +335,7 @@ export default function SimpleWorkflow() {
         }
       }));
 
+      trackAction('agent_run_completed', { executionId: response.data.execution.id });
       // Clear approval data after execution
       setApprovalData(null);
     } catch (error: any) {
@@ -347,6 +350,7 @@ export default function SimpleWorkflow() {
           executing: { status: 'error', message: 'Failed to execute workflow' }
         }
       }));
+      trackAction('agent_run_failed', { error: error.message, step: 'execution' });
       showUserFriendlyError('execute workflow', error);
     } finally {
       setLoading(prev => ({ ...prev, executing: false }));

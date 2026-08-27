@@ -46,6 +46,7 @@ import {
   SelectValue,
 } from '../../components/ui/select';
 import { API_BASE_URL } from '../../config/api';
+import { trackAction } from '@/config/analytics';
 
 interface BarrierXInfoRecord {
   id: string;
@@ -235,6 +236,7 @@ const BarrierXInfo: React.FC = () => {
         throw new Error(error.message || 'Failed to trigger calls');
       }
 
+      trackAction('voice_call_started', { campaign: 'zero_score' });
       setTimeout(() => fetchJobStatus(), 1000);
     } catch (error) {
       console.error('Failed to trigger calls:', error);
@@ -279,6 +281,7 @@ const BarrierXInfo: React.FC = () => {
         throw new Error(error.message || 'Failed to trigger calls');
       }
 
+      trackAction('voice_call_started', { campaign: 'lost_deal' });
       setTimeout(() => fetchJobStatus(), 1000);
     } catch (error) {
       console.error('Failed to trigger lost deal calls:', error);
@@ -323,6 +326,7 @@ const BarrierXInfo: React.FC = () => {
         throw new Error(error.message || 'Failed to trigger calls');
       }
 
+      trackAction('voice_call_started', { campaign: 'inactivity' });
       setTimeout(() => fetchJobStatus(), 1000);
     } catch (error) {
       console.error('Failed to trigger inactivity calls:', error);
@@ -404,6 +408,7 @@ const BarrierXInfo: React.FC = () => {
       a.click();
       a.remove();
       window.URL.revokeObjectURL(url);
+      trackAction('export_completed', { format: 'csv', recordCount: records.length });
     } catch (error) {
       console.error('Export failed:', error);
     } finally {
