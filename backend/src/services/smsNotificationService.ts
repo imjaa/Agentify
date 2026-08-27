@@ -6,6 +6,7 @@
 import twilio from 'twilio';
 import { config } from '../config/env';
 import * as loggingService from './loggingService';
+import { trackTwilioSmsCost } from './analytics/costTrackingService';
 import { saveSmsNotification, getSmsNotification, getAllSmsNotifications, SmsNotificationRecord } from '../utils/smsNotificationsCache';
 
 // ============================================
@@ -440,6 +441,12 @@ export const sendPreCallNotification = async (params: PreCallNotificationParams)
       triggerSource: 'SCHEDULED',
     });
 
+    // BarrierX analytics: track SMS cost
+    trackTwilioSmsCost({
+      success: true,
+      ctx: { tenantId: tenantSlug, userId: barrierxUserId, taskName: 'sms_notification' },
+    });
+
     return {
       success: true,
       messageSid: message.sid,
@@ -466,6 +473,12 @@ export const sendPreCallNotification = async (params: PreCallNotificationParams)
       errorMessage: error.message,
       twilioErrorCode: error.code?.toString(),
       triggerSource: 'SCHEDULED',
+    });
+
+    // BarrierX analytics: track failed SMS cost
+    trackTwilioSmsCost({
+      success: false,
+      ctx: { tenantId: tenantSlug, userId: barrierxUserId, taskName: 'sms_notification' },
     });
 
     // Also log error
