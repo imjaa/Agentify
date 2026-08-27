@@ -10,6 +10,7 @@ import { handleCallInitiationFailure, markCallAsSuccessful } from '../services/c
 import * as loggingService from '../services/loggingService';
 import prisma from '../config/database';
 import { decrementRexConcurrency } from './externalCallsController';
+import { trackElevenLabsCost } from '../services/analytics/costTrackingService';
 
 export const handleElevenLabsWebhook = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -78,6 +79,19 @@ export const handleElevenLabsWebhook = async (req: Request, res: Response): Prom
           },
         });
       }
+
+      // ── BarrierX Analytics: failed initiation cost event ──────
+      const failDynVars = data?.conversation_initiation_client_data?.dynamic_variables || {};
+      trackElevenLabsCost({
+        durationSeconds: 0,
+        success: false,
+        ctx: {
+          tenantId: failDynVars.tenant_slug,
+          userId: failDynVars.barrierx_user_id,
+          taskName: 'call_initiation_failure',
+        },
+        error: { name: 'CallInitiationFailure', message: data?.failure_reason || 'unknown' },
+      });
 
       res.status(200).json({
         received: true,
@@ -223,6 +237,7 @@ export const handleElevenLabsWebhook = async (req: Request, res: Response): Prom
     const tenantSlug = dynamicVariables.tenant_slug;
     const hubspotOwnerId = dynamicVariables.hubspot_owner_id;
     const isInboundCall = dynamicVariables.is_inbound_call === 'true';
+    const barrierxUserId = dynamicVariables.barrierx_user_id;
 
     console.log(`💼 Deal ID: ${dealId}`);
     console.log(`👤 Customer: ${customerName}`);
@@ -350,6 +365,24 @@ Timestamp: ${new Date(event_timestamp * 1000).toISOString()}
         status: 'SUCCESS',
       });
     }
+
+    // ── BarrierX Analytics: ElevenLabs cost event ──────────────
+    const callSuccess = callSuccessful === true || callSuccessful === 'true';
+    trackElevenLabsCost({
+      durationSeconds: callDuration,
+      success: callSuccess,
+      ctx: {
+        tenantId: tenantSlug,
+        userId: barrierxUserId,
+        taskName: callType,
+        runId: conversationId,
+      },
+      conversationId,
+      callType,
+      ...(!callSuccess && terminationReason !== 'Unknown'
+        ? { error: { name: 'CallEnded', message: terminationReason } }
+        : {}),
+    });
 
     console.log('✅ Webhook processed successfully\n');
 
