@@ -13,24 +13,10 @@
  */
 
 import { trackEvent } from './barrierxAnalyticsClient';
-
-// ============================================
-// PRICING TABLE
-// ============================================
-
-/**
- * ElevenLabs Conversational AI pricing (USD per minute).
- * Update these when the plan changes. The webhook handler
- * uses these to estimate cost from call duration.
- */
-export const ELEVENLABS_PRICE_PER_MINUTE =
-  parseFloat(process.env.ELEVENLABS_PRICE_PER_MINUTE || '0.08');
-
-/**
- * Twilio SMS pricing (USD per message).
- */
-export const TWILIO_PRICE_PER_SMS =
-  parseFloat(process.env.TWILIO_PRICE_PER_SMS || '0.0079');
+import {
+  ELEVENLABS_PRICE_PER_MINUTE,
+  TWILIO_PRICE_PER_SMS,
+} from '../../config/pricing';
 
 // ============================================
 // TYPES

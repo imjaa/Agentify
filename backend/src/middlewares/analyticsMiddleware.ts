@@ -50,6 +50,11 @@ export function barrierxAnalyticsMiddleware(
       // Public routes (login, webhooks, health) won't have these fields.
       const user = (req as any).user;
 
+      // Structured error from errorHandler (res.locals.analyticsError)
+      const analyticsErr = (res.locals as any).analyticsError as
+        | { name: string; message: string; statusCode: number }
+        | undefined;
+
       trackEvent({
         type: 'api',
         request_path: pathname,
@@ -64,8 +69,14 @@ export function barrierxAnalyticsMiddleware(
         meta: { product: 'agentx' },
         ...(statusCode >= 400
           ? {
-              message: statusCode >= 500 ? 'Internal server error' : `Client error ${statusCode}`,
-              error: { name: statusCode >= 500 ? 'ServerError' : 'ClientError' },
+              message:
+                analyticsErr?.message ||
+                (statusCode >= 500 ? 'Internal server error' : `Client error ${statusCode}`),
+              error: {
+                name:
+                  analyticsErr?.name ||
+                  (statusCode >= 500 ? 'ServerError' : 'ClientError'),
+              },
             }
           : {}),
       });

@@ -9,6 +9,7 @@
 import { createDeepSeek } from '@ai-sdk/deepseek';
 import { generateText, generateObject } from 'ai';
 import { config } from '../../config/env';
+import { estimateDeepSeekCost } from '../../config/pricing';
 import { trackEvent } from '../analytics/barrierxAnalyticsClient';
 import { z } from 'zod';
 
@@ -34,21 +35,7 @@ export interface AnalyticsContext {
   runId?: string;
 }
 
-interface ModelPricing {
-  inputPer1M: number;
-  outputPer1M: number;
-}
 
-const MODEL_PRICING: Record<string, ModelPricing> = {
-  'deepseek-chat':    { inputPer1M: 0.14,  outputPer1M: 0.28  },
-  'deepseek-reasoner': { inputPer1M: 0.55,  outputPer1M: 2.19 },
-};
-
-function estimateCost(modelName: string, inputTokens: number, outputTokens: number): number | undefined {
-  const pricing = MODEL_PRICING[modelName];
-  if (!pricing) return undefined;
-  return (inputTokens * pricing.inputPer1M + outputTokens * pricing.outputPer1M) / 1_000_000;
-}
 
 // ============================================
 // SHARED LLM EVENT EMITTER
@@ -88,7 +75,7 @@ function buildLlmEvent(args: {
   error?: { name: string; message: string };
   ctx?: AnalyticsContext;
 }): LlmEventBase {
-  const costUsd = estimateCost(args.modelName, args.inputTokens, args.outputTokens);
+  const costUsd = estimateDeepSeekCost(args.modelName, args.inputTokens, args.outputTokens);
 
   return {
     type: 'llm',
