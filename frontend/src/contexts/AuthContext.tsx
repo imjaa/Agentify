@@ -1,6 +1,11 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import api from '../services/api';
 import { User } from '../types';
+import {
+  setAnalyticsIdentity,
+  clearAnalyticsIdentity,
+  ensureAnalyticsBootstrap,
+} from '../config/analytics';
 
 interface AuthState {
   user: User | null;
@@ -78,6 +83,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     validateSession();
   }, [validateSession]);
+
+  // Keep BarrierX tracker identity in sync with the auth session.
+  // userId = BarrierX UUID only (same contract as backend analyticsIdentity).
+  useEffect(() => {
+    ensureAnalyticsBootstrap();
+
+    if (state.loading) return;
+
+    if (state.user?.tenantSlug) {
+      setAnalyticsIdentity({
+        tenantId: state.user.tenantSlug,
+        userId: state.user.barrierxUserId,
+      });
+    } else {
+      clearAnalyticsIdentity();
+    }
+  }, [
+    state.loading,
+    state.user?.tenantSlug,
+    state.user?.barrierxUserId,
+  ]);
 
   useEffect(() => {
     const onFocus = () => validateSession();

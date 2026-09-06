@@ -14,10 +14,17 @@
     <script type="module" src="/src/index.tsx"></script>
     <!--
       BarrierX Analytics tracker.
-      - data-endpoint: sends events to AgentX /api/ingest (same-origin proxy)
-      - data-secret: public dummy value; the real ingest secret stays server-side
-      - The proxy authenticates via JWT and overwrites tenant_id / user_id
+      - data-endpoint: same-origin base; tracker posts to /api/ingest
+      - data-secret: public dummy; real ingest secret stays server-side
+      - window.__analytics.tenantId / userId are set after auth (AuthContext)
+      - Proxy overwrites identity from JWT and stamps properties.product
     -->
+    <script>
+      window.__analytics = {
+        endpoint: window.location.origin,
+        secret: 'public-frontend',
+      };
+    </script>
     <script
       defer
       src="https://analytics.barrierx.ai/tracker.js"
