@@ -11,6 +11,7 @@
 
 import axios from 'axios';
 import { config } from '../../config/env';
+import { redactSensitiveFields } from './redactSensitiveFields';
 
 const FLUSH_INTERVAL_MS = 2_000;
 const MAX_EVENTS_PER_REQUEST = 100;
@@ -19,7 +20,8 @@ const REQUEST_TIMEOUT_MS = 2_000;
 
 let buffer: Record<string, unknown>[] = [];
 let flushTimer: ReturnType<typeof setInterval> | null = null;
-let isFlushing = false;
+/** In-flight drain promise — concurrent flush/flushNow await this instead of dropping. */
+let activeFlush: Promise<void> | null = null;
 
 function isConfigured(): boolean {
   return (
@@ -37,7 +39,7 @@ function estimateBodyBytes(events: Record<string, unknown>[]): number {
  * Split events into ingest-safe chunks (≤100 events and ≤512 KB each).
  * A single oversized event is sent alone (best-effort; ingest may still reject).
  */
-function splitIntoChunks(
+export function splitIntoChunks(
   events: Record<string, unknown>[],
 ): Record<string, unknown>[][] {
   const chunks: Record<string, unknown>[][] = [];
@@ -96,15 +98,19 @@ async function sendBatch(events: Record<string, unknown>[]): Promise<void> {
 
 /**
  * Drain the buffer, sending every chunk sequentially.
- * Re-checks the buffer after each drain so events enqueued during a send
- * are not left waiting for the next timer tick when a concurrent flush
- * was skipped because isFlushing was already true.
+ * Concurrent callers await the same in-flight drain, then re-check the buffer
+ * so events enqueued during a send are never dropped.
  */
 async function flushAsync(): Promise<void> {
-  if (isFlushing) return;
-  isFlushing = true;
+  if (activeFlush) {
+    await activeFlush;
+    if (buffer.length > 0) {
+      await flushAsync();
+    }
+    return;
+  }
 
-  try {
+  activeFlush = (async () => {
     while (buffer.length > 0) {
       if (!isConfigured()) {
         buffer = [];
@@ -118,9 +124,11 @@ async function flushAsync(): Promise<void> {
         await sendBatch(chunk);
       }
     }
-  } finally {
-    isFlushing = false;
-  }
+  })().finally(() => {
+    activeFlush = null;
+  });
+
+  await activeFlush;
 }
 
 function flush(): void {
@@ -144,11 +152,12 @@ function stopTimer(): void {
 
 /**
  * Enqueue a single event for analytics ingest.
+ * Sensitive field names are redacted before buffering.
  */
 export function trackEvent(event: Record<string, unknown>): void {
   if (!isConfigured()) return;
 
-  buffer.push(event);
+  buffer.push(redactSensitiveFields(event) as Record<string, unknown>);
 
   if (buffer.length >= MAX_EVENTS_PER_REQUEST) {
     flush();
@@ -181,5 +190,21 @@ export function shutdownAnalytics(): void {
   flush();
 }
 
-process.on('SIGTERM', shutdownAnalytics);
-process.on('SIGINT', shutdownAnalytics);
+/** Test-only: clear buffer / timer / flush lock between cases. */
+export function resetAnalyticsClientForTests(): void {
+  stopTimer();
+  buffer = [];
+  activeFlush = null;
+}
+
+export const ANALYTICS_CLIENT_LIMITS = {
+  MAX_EVENTS_PER_REQUEST,
+  MAX_BODY_BYTES,
+  REQUEST_TIMEOUT_MS,
+  FLUSH_INTERVAL_MS,
+} as const;
+
+if (process.env.NODE_ENV !== 'test') {
+  process.on('SIGTERM', shutdownAnalytics);
+  process.on('SIGINT', shutdownAnalytics);
+}

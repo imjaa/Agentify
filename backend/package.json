@@ -10,7 +10,9 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:studio": "prisma studio",
-    "generate-api-key": "tsx src/scripts/generateApiKey.ts"
+    "generate-api-key": "tsx src/scripts/generateApiKey.ts",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "keywords": [
     "agentx",
@@ -50,6 +52,7 @@
     "nodemon": "^3.1.11",
     "prisma": "^5.7.0",
     "tsx": "^4.7.0",
-    "typescript": "^5.3.3"
+    "typescript": "^5.3.3",
+    "vitest": "^3.2.4"
   }
 }
