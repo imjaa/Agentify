@@ -33,12 +33,46 @@ function estimateBodyBytes(events: Record<string, unknown>[]): number {
   return Buffer.byteLength(JSON.stringify({ events }), 'utf8');
 }
 
+/**
+ * Split events into ingest-safe chunks (≤100 events and ≤512 KB each).
+ * A single oversized event is sent alone (best-effort; ingest may still reject).
+ */
+function splitIntoChunks(
+  events: Record<string, unknown>[],
+): Record<string, unknown>[][] {
+  const chunks: Record<string, unknown>[][] = [];
+  let current: Record<string, unknown>[] = [];
+
+  for (const event of events) {
+    const wouldExceedCount = current.length >= MAX_EVENTS_PER_REQUEST;
+    const wouldExceedSize =
+      current.length > 0 &&
+      estimateBodyBytes(current.concat(event)) > MAX_BODY_BYTES;
+
+    if (wouldExceedCount || wouldExceedSize) {
+      chunks.push(current);
+      current = [];
+    }
+
+    current.push(event);
+
+    // Lone event already over the size cap — cannot split further.
+    if (current.length === 1 && estimateBodyBytes(current) > MAX_BODY_BYTES) {
+      chunks.push(current);
+      current = [];
+    }
+  }
+
+  if (current.length > 0) {
+    chunks.push(current);
+  }
+
+  return chunks;
+}
+
 async function sendBatch(events: Record<string, unknown>[]): Promise<void> {
   if (events.length === 0) return;
   if (!isConfigured()) return;
-  if (isFlushing) return;
-
-  isFlushing = true;
 
   try {
     const body = JSON.stringify({ events });
@@ -57,38 +91,40 @@ async function sendBatch(events: Record<string, unknown>[]): Promise<void> {
       `[barrierx-analytics] ingest failed (${events.length} events):`,
       error?.message || error,
     );
+  }
+}
+
+/**
+ * Drain the buffer, sending every chunk sequentially.
+ * Re-checks the buffer after each drain so events enqueued during a send
+ * are not left waiting for the next timer tick when a concurrent flush
+ * was skipped because isFlushing was already true.
+ */
+async function flushAsync(): Promise<void> {
+  if (isFlushing) return;
+  isFlushing = true;
+
+  try {
+    while (buffer.length > 0) {
+      if (!isConfigured()) {
+        buffer = [];
+        return;
+      }
+
+      const toSend = buffer;
+      buffer = [];
+
+      for (const chunk of splitIntoChunks(toSend)) {
+        await sendBatch(chunk);
+      }
+    }
   } finally {
     isFlushing = false;
   }
 }
 
 function flush(): void {
-  if (buffer.length === 0) return;
-
-  const chunks: Record<string, unknown>[][] = [];
-  let current: Record<string, unknown>[] = [];
-
-  for (const event of buffer) {
-    current.push(event);
-
-    const atLimit = current.length >= MAX_EVENTS_PER_REQUEST;
-    const overSize = estimateBodyBytes(current) >= MAX_BODY_BYTES;
-
-    if (atLimit || overSize) {
-      chunks.push(current);
-      current = [];
-    }
-  }
-
-  if (current.length > 0) {
-    chunks.push(current);
-  }
-
-  buffer = [];
-
-  for (const chunk of chunks) {
-    void sendBatch(chunk);
-  }
+  void flushAsync();
 }
 
 function startTimer(): void {
@@ -134,8 +170,7 @@ export function trackEvents(events: Record<string, unknown>[]): void {
  * Immediately flush all buffered events. Useful in tests or graceful shutdown.
  */
 export async function flushNow(): Promise<void> {
-  flush();
-  await new Promise((r) => setTimeout(r, 50));
+  await flushAsync();
 }
 
 /**
