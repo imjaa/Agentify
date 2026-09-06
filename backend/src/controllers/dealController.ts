@@ -11,6 +11,7 @@ import { AuthRequest } from '../middlewares/auth';
 import { triggerSingleDealCall } from '../services/infoGatheringService';
 import { GatheringType } from '../config/gatheringConfig';
 import { generateCompletion } from '../services/llm/deepseekService';
+import { analyticsCtxFromUser } from '../services/analytics/analyticsIdentity';
 
 // Types for BarrierX API response
 interface DealOwner {
@@ -375,11 +376,7 @@ Be specific with deal names, amounts, and owner names. Keep it concise and actio
       temperature: 0.4,
       maxTokens: 1500,
       modelType: 'chat',
-      ctx: {
-        tenantId: req.user?.tenantSlug,
-        userId: req.user?.userId,
-        taskName: 'deal_summary',
-      },
+      ctx: analyticsCtxFromUser(req.user, { taskName: 'deal_summary' }),
     });
 
     res.json({ ok: true, summary: text });

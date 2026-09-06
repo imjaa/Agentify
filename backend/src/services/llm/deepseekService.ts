@@ -27,9 +27,13 @@ export const getDeepSeekModel = (modelType: 'chat' | 'reasoner' = 'chat') => {
 };
 
 // ANALYTICS CONTEXT (passed through from callers)
+// userId MUST be the BarrierX user UUID — never AgentX DB `users.id`.
+// Use analyticsCtxFromUser() / resolveAnalyticsIdentity() when building from JWT.
 
 export interface AnalyticsContext {
+  /** BarrierX tenant slug */
   tenantId?: string;
+  /** BarrierX user UUID */
   userId?: string;
   taskName?: string;
   runId?: string;

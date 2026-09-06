@@ -5,7 +5,8 @@
  * The real ingest secret never leaves the server — this endpoint:
  *
  *   1. Authenticates the session (JWT / httpOnly cookie)
- *   2. Overwrites client-supplied tenant_id / user_id with trusted values
+ *   2. Overwrites client-supplied tenant_id / user_id with trusted JWT values
+ *      (user_id = BarrierX UUID only — never AgentX DB id)
  *   3. Stamps properties.product = "agentx"
  *   4. Caps at 100 events / 512 KB per request
  *   5. Forwards to BarrierX /api/ingest (fire-and-forget)
@@ -16,6 +17,7 @@ import { Response } from 'express';
 import axios from 'axios';
 import { AuthRequest } from '../middlewares/auth';
 import { config } from '../config/env';
+import { resolveAnalyticsIdentity } from '../services/analytics/analyticsIdentity';
 
 const MAX_EVENTS = 100;
 const MAX_BODY_BYTES = 512 * 1024; // 512 KB
@@ -61,19 +63,18 @@ export async function handleIngest(req: AuthRequest, res: Response): Promise<voi
     return;
   }
 
-  // ── Trusted identity from JWT ─────────────────────────────
-  const tenantId = req.user?.tenantSlug || 'agentx';
-  const userId = req.user?.barrierxUserId || req.user?.userId || '';
-  const userEmail = req.user?.email || '';
+  // ── Trusted identity from JWT (BarrierX UUID only) ────────
+  const identity = resolveAnalyticsIdentity(req.user);
 
   // ── Stamp each event ──────────────────────────────────────
   const stamped = events.map((event: Record<string, unknown>) => {
     const e = { ...event };
 
     // Overwrite identity — client values are ignored
-    e.tenant_id = tenantId;
-    if (userId) e.user_id = userId;
-    if (userEmail) e.user_email = userEmail;
+    e.tenant_id = identity.tenantId;
+    if (identity.userId) e.user_id = identity.userId;
+    else delete e.user_id;
+    if (identity.userEmail) e.user_email = identity.userEmail;
 
     // Ensure timestamp is ISO-8601 UTC
     if (!e.timestamp || typeof e.timestamp !== 'string') {

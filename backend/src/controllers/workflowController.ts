@@ -16,6 +16,7 @@ import { getCachedUser } from '../utils/userCache';
 import prisma from '../config/database';
 import { WorkflowConfig } from '../types/workflow';
 import { SimpleIntent } from '../services/llm/promptParserService';
+import { analyticsCtxFromUser } from '../services/analytics/analyticsIdentity';
 
 // ============================================
 // HELPER FUNCTIONS
@@ -85,6 +86,8 @@ interface AuthenticatedRequest extends Request {
     email: string;
     name?: string;
     tenantSlug?: string;
+    /** BarrierX platform user UUID — required for analytics user_id */
+    barrierxUserId?: string;
   };
   service?: {
     id: string;
@@ -141,11 +144,11 @@ export const testParsePrompt = async (req: AuthenticatedRequest, res: Response) 
     const startTime = Date.now();
 
     // Step 1: Parse prompt using new simplified system
-    const intent = await parseIntent(prompt, {
-      tenantId: req.user?.tenantSlug,
-      userId,
-      taskName: 'intent_parsing',
-    });
+    // Analytics user_id = BarrierX UUID (not AgentX DB id used for logging below)
+    const intent = await parseIntent(
+      prompt,
+      analyticsCtxFromUser(req.user, { taskName: 'intent_parsing' }),
+    );
 
     // Step 2: Validate intent
     const validation = validateIntent(intent);
@@ -357,12 +360,11 @@ export const parseIntentEndpoint = async (req: AuthenticatedRequest, res: Respon
 
     console.log(`🤖 Parsing intent for prompt: "${prompt.substring(0, 100)}..."`);
 
-    // Parse intent using LLM
-    const intent = await parseIntent(prompt, {
-      tenantId: req.user?.tenantSlug,
-      userId: req.user?.userId,
-      taskName: 'intent_parsing',
-    });
+    // Parse intent using LLM (analytics user_id = BarrierX UUID)
+    const intent = await parseIntent(
+      prompt,
+      analyticsCtxFromUser(req.user, { taskName: 'intent_parsing' }),
+    );
 
     // Validate intent
     const validation = validateIntent(intent);
@@ -513,12 +515,14 @@ export const runSimpleWorkflow = async (req: AuthenticatedRequest, res: Response
 
     console.log(`🔄 Running complete simple workflow for: "${prompt.substring(0, 100)}..." (tenant: ${tenantSlug})`);
 
-    // Step 1: Parse intent
-    const intent = await parseIntent(prompt, {
-      tenantId: tenantSlug,
-      userId,
-      taskName: 'intent_parsing',
-    });
+    // Step 1: Parse intent (analytics user_id = BarrierX UUID)
+    const intent = await parseIntent(
+      prompt,
+      analyticsCtxFromUser(req.user, {
+        tenantId: tenantSlug,
+        taskName: 'intent_parsing',
+      }),
+    );
     const validation = validateIntent(intent);
     if (!validation.valid) {
       return res.status(400).json({ 

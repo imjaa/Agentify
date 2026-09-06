@@ -9,6 +9,7 @@
 
 import { Request, Response, NextFunction } from 'express';
 import { trackEvent } from '../services/analytics/barrierxAnalyticsClient';
+import { resolveAnalyticsIdentity } from '../services/analytics/analyticsIdentity';
 import { config } from '../config/env';
 
 // ── Routes to skip (never send analytics for these) ──────────────────
@@ -48,7 +49,8 @@ export function barrierxAnalyticsMiddleware(
 
       // User identity – only populated when `authenticate` middleware ran.
       // Public routes (login, webhooks, health) won't have these fields.
-      const user = (req as any).user;
+      // user_id is always the BarrierX UUID (never AgentX DB id).
+      const identity = resolveAnalyticsIdentity((req as any).user);
 
       // Structured error from errorHandler (res.locals.analyticsError)
       const analyticsErr = (res.locals as any).analyticsError as
@@ -63,9 +65,9 @@ export function barrierxAnalyticsMiddleware(
         status_code: statusCode,
         duration_ms: durationMs,
         timestamp: new Date().toISOString(),
-        tenant_id: user?.tenantSlug || 'agentx',
-        user_id: user?.userId,
-        user_email: user?.email,
+        tenant_id: identity.tenantId,
+        user_id: identity.userId,
+        user_email: identity.userEmail,
         meta: { product: 'agentx' },
         ...(statusCode >= 400
           ? {

@@ -25,7 +25,10 @@ import {
 export interface CostEventContext {
   /** BarrierX tenant slug (from JWT or dynamic variables) */
   tenantId?: string;
-  /** BarrierX user UUID */
+  /**
+   * BarrierX user UUID only — never AgentX DB `users.id`.
+   * Build via resolveAnalyticsIdentity() / analyticsCtxFromUser() when from JWT.
+   */
   userId?: string;
   /** Short label for what triggered the cost (e.g. "pre_call", "sms_reminder") */
   taskName?: string;
