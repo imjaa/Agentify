@@ -56,7 +56,7 @@ type LlmEventBase = {
   success: boolean;
   source: string;
   runtime: string;
-  cost_usd?: number;
+  cost_usd: number;
   duration_ms: number;
   tenant_id?: string;
   user_id?: string;
@@ -79,8 +79,6 @@ function buildLlmEvent(args: {
   error?: { name: string; message: string };
   ctx?: AnalyticsContext;
 }): LlmEventBase {
-  const costUsd = estimateDeepSeekCost(args.modelName, args.inputTokens, args.outputTokens);
-
   return {
     type: 'llm',
     timestamp: new Date().toISOString(),
@@ -92,7 +90,11 @@ function buildLlmEvent(args: {
     success: args.success,
     source: 'agentx',
     runtime: 'agentx',
-    ...(costUsd !== undefined ? { cost_usd: costUsd } : {}),
+    cost_usd: estimateDeepSeekCost(
+      args.modelName,
+      args.inputTokens,
+      args.outputTokens,
+    ),
     duration_ms: args.durationMs,
     tenant_id: args.ctx?.tenantId,
     user_id: args.ctx?.userId,

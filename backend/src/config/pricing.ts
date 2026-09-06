@@ -55,17 +55,18 @@ export const TWILIO_PRICE_PER_SMS =
 
 /**
  * Estimate cost for a DeepSeek model call.
- * Returns undefined when the model is not in the pricing table.
+ * Always returns a number so LLM events always include `cost_usd`.
+ * Unknown models fall back to deepseek-chat list prices.
  */
 export function estimateDeepSeekCost(
   modelName: string,
   inputTokens: number,
   outputTokens: number,
-): number | undefined {
-  const pricing = DEEPSEEK_PRICING[modelName];
-  if (!pricing) return undefined;
-  return (
+): number {
+  const pricing =
+    DEEPSEEK_PRICING[modelName] ?? DEEPSEEK_PRICING['deepseek-chat'];
+  const cost =
     (inputTokens * pricing.inputPer1M + outputTokens * pricing.outputPer1M) /
-    1_000_000
-  );
+    1_000_000;
+  return Math.round(cost * 1_000_000) / 1_000_000; // 6 decimal precision
 }
