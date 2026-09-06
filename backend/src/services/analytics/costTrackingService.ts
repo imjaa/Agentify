@@ -82,6 +82,10 @@ export function trackElevenLabsCost(args: {
 /**
  * Emit a cost event for an outbound SMS via Twilio.
  *
+ * Successful sends bill TWILIO_PRICE_PER_SMS.
+ * Failed sends still emit an event (success: false) with cost_usd: 0
+ * so Issues / Logs see the failure without inflating spend.
+ *
  * @param ctx - Tenant/user/task context
  */
 export function trackTwilioSmsCost(args: {
@@ -100,7 +104,7 @@ export function trackTwilioSmsCost(args: {
     success: args.success,
     source: 'agentx',
     runtime: 'agentx',
-    cost_usd: TWILIO_PRICE_PER_SMS,
+    cost_usd: args.success ? TWILIO_PRICE_PER_SMS : 0,
     duration_ms: 0,
     tenant_id: args.ctx?.tenantId,
     user_id: args.ctx?.userId,

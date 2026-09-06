@@ -475,10 +475,11 @@ export const sendPreCallNotification = async (params: PreCallNotificationParams)
       triggerSource: 'SCHEDULED',
     });
 
-    // BarrierX analytics: track failed SMS cost
+    // BarrierX analytics: failure event with cost_usd: 0 (no spend)
     trackTwilioSmsCost({
       success: false,
       ctx: { tenantId: tenantSlug, userId: barrierxUserId, taskName: 'sms_notification' },
+      error: { name: error?.name || 'TwilioSmsError', message: error?.message || 'SMS send failed' },
     });
 
     // Also log error
