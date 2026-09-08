@@ -7,6 +7,9 @@
  *   3. On process exit (flush remaining)
  *
  * Never blocks or throws into the caller.
+ *
+ * Phase 3.4 monitoring: counts failed ingests and console.error ALERTs when
+ * consecutive failures reach BARRIERX_ANALYTICS_FAILURE_ALERT_THRESHOLD.
  */
 
 import axios from 'axios';
@@ -22,6 +25,73 @@ let buffer: Record<string, unknown>[] = [];
 let flushTimer: ReturnType<typeof setInterval> | null = null;
 /** In-flight drain promise — concurrent flush/flushNow await this instead of dropping. */
 let activeFlush: Promise<void> | null = null;
+
+// ── Failure monitoring (Phase 3.4) ───────────────────────────────────
+
+let totalFailures = 0;
+let totalSuccesses = 0;
+let consecutiveFailures = 0;
+
+export interface AnalyticsIngestStats {
+  totalFailures: number;
+  totalSuccesses: number;
+  consecutiveFailures: number;
+  failureAlertThreshold: number;
+}
+
+function failureAlertThreshold(): number {
+  return config.barrierxAnalytics.failureAlertThreshold || 5;
+}
+
+/**
+ * Record a successful ingest POST. Resets the consecutive-failure streak.
+ * Exported so the frontend proxy can share the same counters.
+ */
+export function recordIngestSuccess(): void {
+  totalSuccesses += 1;
+  consecutiveFailures = 0;
+}
+
+/**
+ * Record a failed ingest POST, log a warning, and ALERT when the consecutive
+ * failure count hits the configured threshold (and every multiple thereafter).
+ */
+export function recordIngestFailure(args: {
+  eventCount: number;
+  message: string;
+  source?: 'client' | 'proxy';
+}): void {
+  totalFailures += 1;
+  consecutiveFailures += 1;
+
+  const source = args.source || 'client';
+  console.warn(
+    `[barrierx-analytics] ingest failed (${args.eventCount} events, source=${source}):`,
+    args.message,
+  );
+
+  const threshold = failureAlertThreshold();
+  if (
+    consecutiveFailures >= threshold &&
+    consecutiveFailures % threshold === 0
+  ) {
+    console.error(
+      `[barrierx-analytics] ALERT: ${consecutiveFailures} consecutive ingest failures ` +
+        `(threshold=${threshold}, totalFailures=${totalFailures}, source=${source}). ` +
+        `Last error: ${args.message}`,
+    );
+  }
+}
+
+/** Snapshot of ingest success/failure counters (ops / tests). */
+export function getAnalyticsIngestStats(): AnalyticsIngestStats {
+  return {
+    totalFailures,
+    totalSuccesses,
+    consecutiveFailures,
+    failureAlertThreshold: failureAlertThreshold(),
+  };
+}
 
 function isConfigured(): boolean {
   return (
@@ -88,11 +158,13 @@ async function sendBatch(events: Record<string, unknown>[]): Promise<void> {
       maxRedirects: 0,
       transformRequest: [(data: string) => data],
     });
+    recordIngestSuccess();
   } catch (error: any) {
-    console.warn(
-      `[barrierx-analytics] ingest failed (${events.length} events):`,
-      error?.message || error,
-    );
+    recordIngestFailure({
+      eventCount: events.length,
+      message: String(error?.message || error),
+      source: 'client',
+    });
   }
 }
 
@@ -190,11 +262,14 @@ export function shutdownAnalytics(): void {
   flush();
 }
 
-/** Test-only: clear buffer / timer / flush lock between cases. */
+/** Test-only: clear buffer / timer / flush lock / failure counters between cases. */
 export function resetAnalyticsClientForTests(): void {
   stopTimer();
   buffer = [];
   activeFlush = null;
+  totalFailures = 0;
+  totalSuccesses = 0;
+  consecutiveFailures = 0;
 }
 
 export const ANALYTICS_CLIENT_LIMITS = {

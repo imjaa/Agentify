@@ -27,6 +27,13 @@ export const config = {
     enabled: process.env.BARRIERX_ANALYTICS_ENABLED !== 'false',
     url: (process.env.BARRIERX_ANALYTICS_URL || '').replace(/\/$/, ''),
     ingestSecret: process.env.BARRIERX_ANALYTICS_INGEST_SECRET || '',
+    failureAlertThreshold: (() => {
+      const raw = parseInt(
+        process.env.BARRIERX_ANALYTICS_FAILURE_ALERT_THRESHOLD || '5',
+        10,
+      );
+      return Number.isFinite(raw) && raw > 0 ? raw : 5;
+    })(),
   },
   elevenlabs: {
     apiKey: process.env.ELEVENLABS_KEY || '',

@@ -6,6 +6,7 @@ Interactive API documentation for the AgentX external APIs, built with Swagger U
 
 - `openapi.yaml` - Complete OpenAPI 3.0 specification for both Logs API and Calls API
 - `index.html` - Swagger UI interface for browsing and testing endpoints
+- `barrierx-analytics-secret-rotation.md` - Runbook for rotating `BARRIERX_ANALYTICS_INGEST_SECRET`
 
 ## Viewing the Documentation
 

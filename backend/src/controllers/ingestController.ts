@@ -18,6 +18,10 @@ import axios from 'axios';
 import { AuthRequest } from '../middlewares/auth';
 import { config } from '../config/env';
 import { resolveAnalyticsIdentity } from '../services/analytics/analyticsIdentity';
+import {
+  recordIngestFailure,
+  recordIngestSuccess,
+} from '../services/analytics/barrierxAnalyticsClient';
 
 const MAX_EVENTS = 100;
 const MAX_BODY_BYTES = 512 * 1024; // 512 KB
@@ -105,11 +109,15 @@ export async function handleIngest(req: AuthRequest, res: Response): Promise<voi
       maxRedirects: 0,
       transformRequest: [(data: string) => data],
     })
+    .then(() => {
+      recordIngestSuccess();
+    })
     .catch((err) => {
-      console.warn(
-        `[barrierx-analytics] proxy ingest failed (${stamped.length} events):`,
-        err?.message || err,
-      );
+      recordIngestFailure({
+        eventCount: stamped.length,
+        message: String(err?.message || err),
+        source: 'proxy',
+      });
     });
 
   // ── Respond immediately ───────────────────────────────────
