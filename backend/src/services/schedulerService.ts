@@ -273,18 +273,28 @@ const processUserMeetings = (userData: any) => {
 
 // Lock to prevent concurrent executions
 let isJobRunning = false;
+let jobStartedAt = 0;
+const STALE_RUN_TIMEOUT_MS = 15 * 60 * 1000; // 15 minutes
 
 // Main automation job
 const runAutomationJob = async () => {
   // Check if previous job is still running
   if (isJobRunning) {
-    console.log('\n⏭️  Previous automation job still running, skipping this run');
-    console.log('⏰ Time:', new Date().toISOString());
-    return;
+    const elapsed = Date.now() - jobStartedAt;
+    if (elapsed > STALE_RUN_TIMEOUT_MS) {
+      console.log(`\n⚠️  Previous automation job stuck for ${Math.round(elapsed / 1000)}s — force-clearing lock`);
+      console.log('⏰ Time:', new Date().toISOString());
+      isJobRunning = false;
+    } else {
+      console.log('\n⏭️  Previous automation job still running, skipping this run');
+      console.log('⏰ Time:', new Date().toISOString());
+      return;
+    }
   }
 
   // Set lock
   isJobRunning = true;
+  jobStartedAt = Date.now();
 
   // Log scheduler start
   const schedulerLogId = await loggingService.logSchedulerStart('MEETING_AUTOMATION');
