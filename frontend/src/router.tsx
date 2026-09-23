@@ -228,6 +228,16 @@ const router = createBrowserRouter([
             ),
           },
           {
+            path: 'configuration',
+            element: (
+              <SectionPlaceholder
+                title="Configuration"
+                description="Platform-wide call timing and automation settings."
+                scope="Platform"
+              />
+            ),
+          },
+          {
             path: 'environment',
             element: (
               <SectionPlaceholder
