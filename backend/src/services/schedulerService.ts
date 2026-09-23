@@ -6,6 +6,7 @@ import * as meetingService from './meetingService';
 import * as loggingService from './loggingService';
 import * as calledMeetingsCache from '../utils/calledMeetingsCache';
 import * as smsNotificationService from './smsNotificationService';
+import { getPlatformConfig, getPostCallWindowBounds, MeetingCallsConfig } from './platformConfigService';
 
 interface MeetingTemplate {
   id: string;
@@ -158,7 +159,7 @@ const processTimeTemplates = (timeStr: string): string => {
 
 // Process user data and filter meetings (OPTIMIZED)
 // Now also returns meetings that need SMS notifications
-const processUserMeetings = (userData: any) => {
+const processUserMeetings = (userData: any, meetingCalls: MeetingCallsConfig) => {
   const allPreMeetings: any[] = [];
   const allPostMeetings: any[] = [];
   const allSmsNotifications: any[] = []; // NEW: Meetings needing SMS notification
@@ -170,12 +171,11 @@ const processUserMeetings = (userData: any) => {
 
   // ✅ Cache time values - calculate once, reuse for all meetings
   const now = Date.now();
-  const twentyMinutesFromNow = now + 20 * 60 * 1000;
-  
-  // Post-call timing: 18 minutes after meeting end (with ±3 min tolerance)
-  // Window: 15-21 minutes after meeting ended (ensures >15 min delay)
-  const twentyOneMinutesAgo = now - 21 * 60 * 1000;  // 18 min + 3 min tolerance
-  const fifteenMinutesAgo = now - 15 * 60 * 1000;    // 18 min - 3 min tolerance
+  const preWindowEnd = now + meetingCalls.preMeetingMinutes * 60 * 1000;
+  const { windowStart: postWindowStart, windowEnd: postWindowEnd } = getPostCallWindowBounds(
+    meetingCalls.postMeetingMinutes,
+    now
+  );
   
   // SMS notification window: configurable minutes before meeting (default 30 min)
   // We check for meetings starting between notificationMinutesBefore and (notificationMinutesBefore - 10) minutes
@@ -215,11 +215,8 @@ const processUserMeetings = (userData: any) => {
       const startTime = new Date(startTimeStr).getTime();
       const endTime = new Date(endTimeStr).getTime();
 
-      // Check for pre-meeting (T-20: upcoming within next 20 minutes)
-      const isPreMeeting = startTime >= now && startTime <= twentyMinutesFromNow;
-
-      // Check for post-meeting (T+18: ended 15-21 minutes ago)
-      const isPostMeeting = endTime >= twentyOneMinutesAgo && endTime <= fifteenMinutesAgo;
+      const isPreMeeting = startTime >= now && startTime <= preWindowEnd;
+      const isPostMeeting = endTime >= postWindowStart && endTime <= postWindowEnd;
 
       // NEW: Check for SMS notification window (e.g., T-25 to T-35 for 30-min notification)
       const needsSmsNotification = config.twilio.smsEnabled && 
@@ -302,7 +299,9 @@ const runAutomationJob = async () => {
   try {
     console.log('\n🔄 Running automated meeting calls job...');
     console.log('⏰ Time:', new Date().toISOString());
+    const { meetingCalls } = await getPlatformConfig();
     console.log(`🔧 Automation Mode: ${config.automation.mode}`);
+    console.log(`📞 Meeting calls: pre T-${meetingCalls.preMeetingMinutes}, post T+${meetingCalls.postMeetingMinutes}`);
     console.log(`📊 Tracked calls in memory: ${calledMeetings.size}`);
 
     // Cleanup old call tracking entries
@@ -466,7 +465,7 @@ const runAutomationJob = async () => {
         })),
       };
 
-      const { preMeetings, postMeetings, smsNotifications } = processUserMeetings(userData);
+      const { preMeetings, postMeetings, smsNotifications } = processUserMeetings(userData, meetingCalls);
 
       if (preMeetings.length > 0 || postMeetings.length > 0 || smsNotifications.length > 0) {
         console.log(`\n📋 User: ${dbUser.name} (${dbUser.email})`);
@@ -514,7 +513,6 @@ const runAutomationJob = async () => {
         }
       }
 
-      // Trigger pre-meeting calls (T-20)
       if (preMeetings.length > 0) {
         console.log(`  📞 ${preMeetings.length} pre-meeting call(s) to trigger:`);
         for (const meeting of preMeetings) {
@@ -571,7 +569,6 @@ const runAutomationJob = async () => {
         }
       }
 
-      // Trigger post-meeting calls (T+18: 18 minutes after meeting ends, minimum 15 min)
       if (postMeetings.length > 0) {
         console.log(`  📞 ${postMeetings.length} post-meeting call(s) to trigger:`);
         for (const meeting of postMeetings) {
