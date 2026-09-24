@@ -1,10 +1,10 @@
 import { Request, Response } from 'express';
 import StripeLib from 'stripe';
-import type { Stripe } from 'stripe/cjs/stripe.core';
 import prisma from '../config/database';
 import { AuthRequest } from '../middlewares/auth';
 import { config } from '../config/env';
 
+type Stripe = import('stripe').Stripe;
 const stripe: Stripe = StripeLib(config.stripe.secretKey);
 
 const PRICE_MAP: Record<string, { monthly: string; annual: string; name: string }> = {
@@ -128,7 +128,7 @@ export const createCheckout = async (req: AuthRequest, res: Response): Promise<v
           where: { id: userId },
           data: { stripeCustomerId: customerId },
         });
-        session = await createSession(customerId);
+        session = await createSession(customer.id);
       } else {
         throw e;
       }
@@ -136,7 +136,7 @@ export const createCheckout = async (req: AuthRequest, res: Response): Promise<v
 
     res.json({
       success: true,
-      checkoutUrl: session.url,
+      checkoutUrl: session.url ?? '',
       sessionId: session.id,
     });
   } catch (error) {

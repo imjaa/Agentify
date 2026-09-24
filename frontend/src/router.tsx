@@ -43,6 +43,7 @@ import SectionPlaceholder from './pages/Admin/Settings/SectionPlaceholder';
 import AdminSettingsGeneral from './pages/Admin/Settings/sections/General';
 import AdminSettingsAuditLog from './pages/Admin/Settings/sections/AuditLog';
 import AdminSettingsAccessRoles from './pages/Admin/Settings/sections/AccessRoles';
+import AdminSettingsConfiguration from './pages/Admin/Settings/sections/Configuration';
 
 // Onboarding (landing page + wizard)
 import OnboardingPage from './pages/Onboarding/OnboardingPage';
@@ -229,13 +230,7 @@ const router = createBrowserRouter([
           },
           {
             path: 'configuration',
-            element: (
-              <SectionPlaceholder
-                title="Configuration"
-                description="Platform-wide call timing and automation settings."
-                scope="Platform"
-              />
-            ),
+            element: <AdminSettingsConfiguration />,
           },
           {
             path: 'environment',

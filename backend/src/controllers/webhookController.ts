@@ -172,7 +172,7 @@ export const handleElevenLabsWebhook = async (req: Request, res: Response): Prom
       // write-back. Deliberately NOT awaited: the webhook must always
       // respond fast. Errors are logged inside the service.
       const { processOutcome: processWorkflowWriteBack } = await import(
-        '../services/workflowWriteBackService'
+        '../services/workflowWriteBackService.js'
       );
       processWorkflowWriteBack({ conversationId }).catch((err: any) => {
         console.error('⚠️ workflow write-back background task failed:', err?.message || err);
@@ -1005,7 +1005,7 @@ export const handleTwilioPersonalizationWebhook = async (req: Request, res: Resp
     console.log(`🆔 Twilio Call SID: ${call_sid}`);
     console.log(`⏰ Timestamp: ${new Date().toISOString()}`);
 
-    const prisma = (await import('../config/database')).default;
+    const { prisma } = await import('../config/database.js');
 
     // Step 1: Find most recent post-meeting call
     // ⚡ OPTIMIZED: Only select fields we actually use (reduces data transfer)
@@ -1063,7 +1063,7 @@ export const handleTwilioPersonalizationWebhook = async (req: Request, res: Resp
     console.log(`   Deal: ${recentCall.dealName}`);
 
     // Step 2: Check if voicemail
-    const { isVoicemailCall } = await import('../utils/formatters');
+    const { isVoicemailCall } = await import('../utils/formatters.js');
     const webhookData = recentCall.webhookData as any;
     const callDuration = webhookData?.metadata?.call_duration_secs || 0;
     const wasVoicemail = isVoicemailCall(
@@ -1178,7 +1178,7 @@ export const handleTwilioPersonalizationWebhook = async (req: Request, res: Resp
       formatTasks,
       countOpenTasks,
       getTimeElapsed
-    } = await import('../utils/formatters');
+    } = await import('../utils/formatters.js');
 
     const recentNotesText = dealContext
       ? formatRecentNotes(dealContext.recentNotes)
@@ -1534,7 +1534,7 @@ async function updateWorkflowOutcomeFromWebhook(webhookData: any): Promise<void>
  * 3. Who is the economic buyer?
  */
 async function handleBarrierXInfoGatheringWebhook(webhookData: any): Promise<void> {
-  const prisma = (await import('../config/database')).default;
+  const { prisma } = await import('../config/database.js');
 
   const data = webhookData.data || {};
   const conversationId = data.conversation_id;
