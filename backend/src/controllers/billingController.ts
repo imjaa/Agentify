@@ -1,11 +1,11 @@
 import { Request, Response } from 'express';
-import StripeLib from 'stripe';
+import StripeCtor from 'stripe';
+import { Stripe } from 'stripe/cjs/stripe.core.js';
 import prisma from '../config/database';
 import { AuthRequest } from '../middlewares/auth';
 import { config } from '../config/env';
 
-type Stripe = import('stripe').Stripe;
-const stripe: Stripe = StripeLib(config.stripe.secretKey);
+const stripe = new (StripeCtor as unknown as typeof Stripe)(config.stripe.secretKey);
 
 const PRICE_MAP: Record<string, { monthly: string; annual: string; name: string }> = {
   pro: {

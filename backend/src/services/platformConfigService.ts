@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import prisma from '../config/database';
 import { getRedisClient } from '../config/redis';
 
@@ -22,6 +23,9 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfigValue = {
     postMeetingMinutes: 18,
   },
 };
+
+const toJson = (value: PlatformConfigValue): Prisma.InputJsonValue =>
+  JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 
 let memoryCache: PlatformConfigValue | null = null;
 
@@ -76,7 +80,7 @@ const loadFromDb = async (): Promise<PlatformConfigValue> => {
   }
 
   const created = await prisma.platformConfig.create({
-    data: { id: CONFIG_ID, value: DEFAULT_PLATFORM_CONFIG },
+    data: { id: CONFIG_ID, value: toJson(DEFAULT_PLATFORM_CONFIG) },
   });
   return mergeWithDefaults(created.value);
 };
@@ -123,8 +127,8 @@ export const updatePlatformConfig = async (
 
   await prisma.platformConfig.upsert({
     where: { id: CONFIG_ID },
-    create: { id: CONFIG_ID, value: next },
-    update: { value: next },
+    create: { id: CONFIG_ID, value: toJson(next) },
+    update: { value: toJson(next) },
   });
 
   await writeCaches(next);
