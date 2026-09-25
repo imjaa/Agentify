@@ -12,7 +12,7 @@ export interface CallLog {
     id: string;
     conversationId?: string;
     callSid?: string;
-    callType: 'PRE_CALL' | 'POST_CALL' | 'REX' | string;
+    callType: 'PRE_CALL' | 'POST_CALL' | 'REX' | 'AGENTX_DEMO' | string;
     callDirection?: 'INBOUND' | 'OUTBOUND';
     userId: string;
     userName: string;
