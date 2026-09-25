@@ -108,6 +108,8 @@ export const handleElevenLabsWebhook = async (req: Request, res: Response): Prom
       dynamicCallType === 'NL_WORKFLOW';
     const isRexCall = agentId === config.elevenlabs.rexAgentId ||
       dynamicCallType === 'REX';
+    const isAgentXDemoCall = agentId === config.elevenlabs.demoAgentId ||
+      dynamicCallType === 'AGENTX_DEMO';
 
     const callType = isBarrierXInfoCall
       ? 'BARRIERX_INFO_GATHERING'
@@ -115,11 +117,13 @@ export const handleElevenLabsWebhook = async (req: Request, res: Response): Prom
         ? 'NL_WORKFLOW'
         : isRexCall
           ? 'REX'
-          : isPreMeetingCall
-            ? 'PRE-MEETING'
-            : isPostMeetingCall
-              ? 'POST-MEETING'
-              : 'UNKNOWN';
+          : isAgentXDemoCall
+            ? 'AGENTX_DEMO'
+            : isPreMeetingCall
+              ? 'PRE-MEETING'
+              : isPostMeetingCall
+                ? 'POST-MEETING'
+                : 'UNKNOWN';
 
     console.log(`📋 Type: ${type}`);
     console.log(`📋 Call Type: ${callType} 🎯`);
@@ -185,7 +189,9 @@ export const handleElevenLabsWebhook = async (req: Request, res: Response): Prom
         ? 'elevenlabs-pre-call-latest.json'
         : isPostMeetingCall
           ? 'elevenlabs-post-call-latest.json'
-          : 'elevenlabs-unknown-call-latest.json';
+          : isAgentXDemoCall
+            ? 'elevenlabs-demo-call-latest.json'
+            : 'elevenlabs-unknown-call-latest.json';
 
       const filePath = join(__dirname, '../../webhooks', fileName);
       await writeFile(filePath, JSON.stringify(req.body, null, 2), 'utf-8');
@@ -297,10 +303,18 @@ Timestamp: ${new Date(event_timestamp * 1000).toISOString()}
       payload: req.body,
     });
 
+    const finalCallStatus = (status === 'failed' || type === 'call_failed')
+      ? ('FAILED' as const)
+      : (status === 'no-answer')
+        ? ('NO_ANSWER' as const)
+        : (status === 'busy')
+          ? ('BUSY' as const)
+          : ('COMPLETED' as const);
+
     // Update call log with completion data
     const completionUpdate = {
       conversationId,
-      status: 'COMPLETED' as const,
+      status: finalCallStatus,
       completedAt: new Date(event_timestamp * 1000),
       duration: callDuration,
       callSuccessful: callSuccessful === 'success',
@@ -336,9 +350,8 @@ Timestamp: ${new Date(event_timestamp * 1000).toISOString()}
       }
     }
 
-    // Log note creation as CRM action — skipped for NL workflow calls since
-    // note creation itself was skipped above (handled by the write-back service).
-    if (!isNlWorkflowCall && dealId && tenantSlug && hubspotOwnerId) {
+    // Log note creation as CRM action — skipped for NL workflow calls and demo calls
+    if (!isNlWorkflowCall && !isAgentXDemoCall && dealId && tenantSlug && hubspotOwnerId) {
       await loggingService.logCrmAction({
         actionType: 'NOTE',
         conversationId: conversationId,
