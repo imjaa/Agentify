@@ -36,6 +36,8 @@ export const config = {
     nlWorkflowAgentId: process.env.ELEVENLABS_NL_WORKFLOW_AGENT_ID || '',
     // REX Agent (external API triggered calls)
     rexAgentId: process.env.ELEVENLABS_REX_AGENT_ID || '',
+    // Demo Agent (demo calls to clients)
+    demoAgentId: process.env.ELEVENLABS_DEMO_AGENT_ID || '',
   },
   workflow: {
     // Gate for the workflow write-back service. When false, outcomes are
