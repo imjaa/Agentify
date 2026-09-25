@@ -9,6 +9,7 @@ const FILTER_TABS: { id: FilterTab; label: string }[] = [
   { id: 'clients-deals', label: 'Clients Deals' },
   { id: 'sms-sent', label: 'SMS Sent' },
   { id: 'crm-actions', label: 'CRM Actions' },
+  { id: 'demo-calls', label: 'Demo Calls' },
 ];
 
 const DealsFilterTabs = () => {

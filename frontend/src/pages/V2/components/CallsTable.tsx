@@ -24,6 +24,8 @@ const STATUS_STYLES: Record<string, string> = {
 const CALL_TYPE_STYLES: Record<string, string> = {
   PRE_CALL: 'bg-blue-50 text-blue-600',
   POST_CALL: 'bg-purple-50 text-purple-600',
+  AGENTX_DEMO: 'bg-emerald-50 text-emerald-700 border border-emerald-200/60',
+  REX: 'bg-indigo-50 text-indigo-600',
 };
 
 const formatDuration = (seconds?: number) => {
@@ -170,8 +172,19 @@ const MobileCallCard = ({ log, isExpanded, onToggle, onViewDetails }: CallRowPro
       <div className="flex-1 min-w-0">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-heading truncate">{log.dealName || 'Unknown Deal'}</p>
-            <p className="text-xs text-subtle truncate">{log.userName}</p>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <p className="text-sm font-medium text-heading truncate">{log.dealName || 'Unknown Deal'}</p>
+              {log.callType === 'AGENTX_DEMO' && (
+                <span className="shrink-0 text-[10px] font-semibold bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded">
+                  Demo
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-subtle truncate">
+              {log.callType === 'AGENTX_DEMO' && log.dynamicVariables?.client_name
+                ? `Client: ${log.dynamicVariables.client_name} • By ${log.userName}`
+                : log.userName}
+            </p>
           </div>
           <ChevronDown
             className={cn(
@@ -191,7 +204,7 @@ const MobileCallCard = ({ log, isExpanded, onToggle, onViewDetails }: CallRowPro
           </MobileField>
           <MobileField label="Call Type">
             <span className={cn('inline-flex px-2 py-0.5 text-xs font-medium rounded-md', CALL_TYPE_STYLES[log.callType])}>
-              {log.callType.replace('_', ' ')}
+              {log.callType === 'AGENTX_DEMO' ? 'Demo Call' : log.callType.replace('_', ' ')}
             </span>
           </MobileField>
           <MobileField label="Next step">
@@ -381,8 +394,19 @@ const CallRow = ({ log, isExpanded, onToggle, onViewDetails }: CallRowProps) => 
         <div className="flex items-center gap-3">
           <CallAvatar id={log.id} />
           <div className="min-w-0">
-            <p className="text-sm font-medium text-heading truncate">{log.dealName || 'Unknown Deal'}</p>
-            <p className="text-xs text-subtle truncate">{log.userName}</p>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <p className="text-sm font-medium text-heading truncate">{log.dealName || 'Unknown Deal'}</p>
+              {log.callType === 'AGENTX_DEMO' && (
+                <span className="shrink-0 text-[10px] font-semibold bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded">
+                  Demo
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-subtle truncate">
+              {log.callType === 'AGENTX_DEMO' && log.dynamicVariables?.client_name
+                ? `Client: ${log.dynamicVariables.client_name} • By ${log.userName}`
+                : log.userName}
+            </p>
           </div>
         </div>
       </TableCell>
@@ -399,8 +423,8 @@ const CallRow = ({ log, isExpanded, onToggle, onViewDetails }: CallRowProps) => 
         <span className="block text-xs text-subtle leading-tight">{formatCallDate(log.initiatedAt).time}</span>
       </TableCell>
       <TableCell className="py-4 px-3">
-        <span className={cn('inline-flex px-2.5 py-1 text-xs font-medium rounded-lg', CALL_TYPE_STYLES[log.callType])}>
-          {log.callType.replace('_', ' ')}
+        <span className={cn('inline-flex px-2.5 py-1 text-xs font-medium rounded-lg', CALL_TYPE_STYLES[log.callType] || 'bg-gray-50 text-gray-600')}>
+          {log.callType === 'AGENTX_DEMO' ? 'Demo Call' : log.callType.replace('_', ' ')}
         </span>
       </TableCell>
       <TableCell className="py-4 px-3">
