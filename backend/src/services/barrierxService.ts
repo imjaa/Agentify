@@ -205,7 +205,7 @@ export const getUserDeals = async (userId: string): Promise<Deal[]> => {
     }
 
     // Transform BarrierX format to AgentX format
-    const { transformBarrierXDeals } = await import('./barrierx/dataTransformers');
+    const { transformBarrierXDeals } = await import('./barrierx/dataTransformers.js');
     const deals = transformBarrierXDeals(response.data.tenants[0], userId);
 
     console.log(`✅ Successfully fetched ${deals.length} deals for user ${userId} in ${durationSeconds}s`);
@@ -281,7 +281,7 @@ export const getBatchUserDeals = async (userIds: string[]): Promise<Map<string, 
     }
 
     // Transform bulk response
-    const { transformBulkResponse } = await import('./barrierx/dataTransformers');
+    const { transformBulkResponse } = await import('./barrierx/dataTransformers.js');
     const dealsMap = transformBulkResponse(response.data.tenants, userIds);
 
     console.log(`✅ Successfully batch fetched deals for ${dealsMap.size} users in ${durationSeconds}s`);
@@ -404,7 +404,7 @@ export const getAllDealsWildcard = async (): Promise<Map<string, Deal[]>> => {
     console.log(`📦 Total deals across all tenants: ${totalDeals}`);
 
     // Transform bulk response
-    const { transformBulkResponse } = await import('./barrierx/dataTransformers');
+    const { transformBulkResponse } = await import('./barrierx/dataTransformers.js');
     const dealsMap = transformBulkResponse(filteredTenants, Array.from(allUserIds));
 
     console.log(`✅ Wildcard fetch complete: ${dealsMap.size} users mapped`);
