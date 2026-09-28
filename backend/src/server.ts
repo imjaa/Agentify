@@ -2,6 +2,7 @@ import app from './app';
 import { config } from './config/env';
 import prisma from './config/database';
 import { startScheduler, restoreCalledMeetingsFromRedis } from './services/schedulerService';
+import { warmPlatformConfigCache } from './services/platformConfigService';
 import { getRedisClient, disconnectRedis } from './config/redis';
 import { restoreRetryStateFromRedis } from './services/callRetryService';
 import { restoreSmsNotificationsFromRedis } from './services/smsNotificationService';
@@ -33,6 +34,8 @@ const startServer = async () => {
     } else {
       console.log('ℹ️  Redis cache disabled in configuration');
     }
+
+    await warmPlatformConfigCache();
 
     // Start server
     app.listen(config.port, () => {

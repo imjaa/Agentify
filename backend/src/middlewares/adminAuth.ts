@@ -148,7 +148,7 @@ export const requireOnboarded = async (req: AuthRequest, res: Response, next: Ne
       return;
     }
 
-    const { default: prisma } = await import('../config/database');
+    const { prisma } = await import('../config/database.js');
     const user = await prisma.user.findUnique({
       where: { id: req.user.userId },
       select: { onboardingCompleted: true },

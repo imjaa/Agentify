@@ -1001,6 +1001,13 @@ model WorkflowCallOutcome {
   @@index([initiatedAt])
 }
 
+model PlatformConfig {
+  id        String   @id @default("default")
+  value     Json
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+}
+
 // ============================================
 // WORKFLOW ENUMS
 // ============================================

@@ -6,6 +6,7 @@ import {
   Plug,
   Server,
   Settings as SettingsIcon,
+  Settings2,
   ShieldCheck,
 } from 'lucide-react';
 
@@ -24,6 +25,7 @@ interface SectionItem {
 const sections: SectionItem[] = [
   { name: 'General', path: '/app/admin/settings', icon: SettingsIcon, scope: 'Personal' },
   { name: 'Access & Roles', path: '/app/admin/settings/access-roles', icon: ShieldCheck, scope: 'Platform' },
+  { name: 'Configuration', path: '/app/admin/settings/configuration', icon: Settings2, scope: 'Platform' },
   { name: 'Tenants', path: '/app/admin/settings/tenants', icon: Building2, scope: 'Platform' },
   { name: 'Audit Log', path: '/app/admin/settings/audit-log', icon: ClipboardList, scope: 'Read-only' },
   { name: 'Integrations', path: '/app/admin/settings/integrations', icon: Plug, scope: 'Platform' },
