@@ -14,6 +14,7 @@ import { useDebounce } from '@/hooks/useDebounce';
 
 interface CallsSectionProps {
   onViewDetails: (log: CallLog) => void;
+  fixedCallType?: string;
 }
 
 const ITEMS_PER_PAGE = 10;
@@ -33,6 +34,7 @@ const CALL_STATUS_OPTIONS = [
 const CALL_TYPE_OPTIONS = [
   { value: 'PRE_CALL', label: 'Pre-call' },
   { value: 'POST_CALL', label: 'Post-call' },
+  { value: 'AGENTX_DEMO', label: 'Demo Call' },
 ];
 
 const CALLS_FILTERS: FilterDef[] = [
@@ -40,7 +42,7 @@ const CALLS_FILTERS: FilterDef[] = [
   { id: 'callType', label: 'Call Type', options: CALL_TYPE_OPTIONS, multiple: true },
 ];
 
-const CallsSection = ({ onViewDetails }: CallsSectionProps) => {
+const CallsSection = ({ onViewDetails, fixedCallType }: CallsSectionProps) => {
   const { tenantSlug } = useTenant();
   const [logs, setLogs] = useState<CallLog[]>([]);
   const [loading, setLoading] = useState(true);
@@ -72,6 +74,13 @@ const CallsSection = ({ onViewDetails }: CallsSectionProps) => {
     setPage(0);
   }, [filterKey]);
 
+  const availableFilters: FilterDef[] = useMemo(() => {
+    if (fixedCallType) {
+      return [{ id: 'status', label: 'Status', options: CALL_STATUS_OPTIONS, multiple: true }];
+    }
+    return CALLS_FILTERS;
+  }, [fixedCallType]);
+
   const fetchLogs = useCallback(async () => {
     try {
       setLoading(true);
@@ -80,7 +89,7 @@ const CallsSection = ({ onViewDetails }: CallsSectionProps) => {
         limit: ITEMS_PER_PAGE,
         offset: page * ITEMS_PER_PAGE,
         status: statusFilter.length > 0 ? statusFilter : undefined,
-        callType: callTypeFilter.length > 0 ? callTypeFilter : undefined,
+        callType: fixedCallType ? fixedCallType : (callTypeFilter.length > 0 ? callTypeFilter : undefined),
       });
 
       if (response.success) {
@@ -94,7 +103,7 @@ const CallsSection = ({ onViewDetails }: CallsSectionProps) => {
       setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, tenantSlug, filterKey]);
+  }, [page, tenantSlug, filterKey, fixedCallType]);
 
   useEffect(() => {
     fetchLogs();
@@ -108,7 +117,8 @@ const CallsSection = ({ onViewDetails }: CallsSectionProps) => {
           log.userName?.toLowerCase().includes(q) ||
           log.ownerName?.toLowerCase().includes(q) ||
           log.status.toLowerCase().includes(q) ||
-          log.phoneNumber?.toLowerCase().includes(q)
+          log.phoneNumber?.toLowerCase().includes(q) ||
+          (log.dynamicVariables?.client_name && String(log.dynamicVariables.client_name).toLowerCase().includes(q))
         );
       })
     : logs;
@@ -123,16 +133,21 @@ const CallsSection = ({ onViewDetails }: CallsSectionProps) => {
     <div>
       <div className="flex items-start justify-between mb-4">
         <div>
-          <h2 className="text-lg font-semibold text-heading">Active Deals</h2>
+          <h2 className="text-lg font-semibold text-heading">
+            {fixedCallType === 'AGENTX_DEMO' ? 'Demo Calls' : 'Active Deals'}
+          </h2>
           <p className="text-sm text-subtle">
-            Manage and track your ongoing opportunities.
+            {fixedCallType === 'AGENTX_DEMO'
+              ? 'View and track all outbound AgentX demo calls placed by platform admins.'
+              : 'Manage and track your ongoing opportunities.'}
           </p>
         </div>
       </div>
 
       <DealsSearchBar
         onSearch={setSearchQuery}
-        filters={CALLS_FILTERS}
+        searchPlaceholder={fixedCallType === 'AGENTX_DEMO' ? 'Search demo calls by client, phone, or status...' : 'Search calls by deal, user, or status...'}
+        filters={availableFilters}
         values={filterValues}
         onFilterChange={setFilter}
         onClearAll={clearAll}

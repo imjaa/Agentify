@@ -57,20 +57,36 @@ const ModalHeader = ({ log, onClose }: { log: CallLog; onClose: () => void }) =>
           <h2 className="text-lg font-semibold text-heading truncate">
             {log.dealName || 'Unknown Deal'}
           </h2>
-          <span className="inline-flex items-center gap-1 text-xs font-medium text-orange-600 bg-orange-50 px-2 py-0.5 rounded-full">
-            <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
-            {log.callType === 'POST_CALL' ? 'Post Call Analysis' : 'Pre Call Prep'}
+          <span className={cn(
+            'inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full',
+            log.callType === 'AGENTX_DEMO'
+              ? 'text-emerald-700 bg-emerald-50 border border-emerald-200/50'
+              : 'text-orange-600 bg-orange-50'
+          )}>
+            <span className={cn(
+              'w-1.5 h-1.5 rounded-full',
+              log.callType === 'AGENTX_DEMO' ? 'bg-emerald-500' : 'bg-orange-500'
+            )} />
+            {log.callType === 'AGENTX_DEMO'
+              ? 'AgentX Demo Call'
+              : log.callType === 'POST_CALL'
+                ? 'Post Call Analysis'
+                : log.callType === 'REX'
+                  ? 'REX External Call'
+                  : 'Pre Call Prep'}
           </span>
         </div>
       </div>
       <div className="flex items-center gap-2 ml-4 flex-shrink-0">
-        <a
-          href="#"
-          className="inline-flex items-center gap-1 text-sm text-subtle hover:text-heading transition-colors"
-        >
-          Open in HubSpot
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
-        </a>
+        {log.dealId && (
+          <a
+            href="#"
+            className="inline-flex items-center gap-1 text-sm text-subtle hover:text-heading transition-colors"
+          >
+            Open in HubSpot
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
+          </a>
+        )}
         <button
           onClick={onClose}
           className="p-1.5 rounded-lg hover:bg-gray-100 transition-colors"

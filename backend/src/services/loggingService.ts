@@ -191,6 +191,38 @@ export const updateCallLogByCallSid = async (
   }
 };
 
+export const updateCallLogById = async (
+  id: string,
+  data: {
+    conversationId?: string;
+    callSid?: string;
+    status?: CallStatus;
+    callDirection?: CallDirection;
+    answeredAt?: Date;
+    completedAt?: Date;
+    duration?: number;
+    callSuccessful?: boolean;
+    failureReason?: string;
+    transcriptSummary?: string;
+    dynamicVariables?: any;
+    webhookData?: any;
+  }
+) => {
+  try {
+    return await prisma.callLog.update({
+      where: { id },
+      data: {
+        ...data,
+        dynamicVariables: data.dynamicVariables ? JSON.parse(JSON.stringify(data.dynamicVariables)) : undefined,
+        webhookData: data.webhookData ? JSON.parse(JSON.stringify(data.webhookData)) : undefined,
+      },
+    });
+  } catch (error) {
+    console.error('❌ Failed to update call log by ID:', error);
+    return null;
+  }
+};
+
 // ============================================
 // CRM ACTION LOGGING
 // ============================================
