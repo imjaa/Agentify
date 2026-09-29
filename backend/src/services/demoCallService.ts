@@ -7,10 +7,11 @@ export interface DemoCallPayload {
   message?: string;
   adminName: string;
   tenantSlug: string;
+  callLogId?: string;
 }
 
 export const triggerDemoCall = async (payload: DemoCallPayload) => {
-  const { phoneNumber, clientName, message, adminName, tenantSlug } = payload;
+  const { phoneNumber, clientName, message, adminName, tenantSlug, callLogId } = payload;
 
   const apiKey = config.elevenlabs.apiKey;
   const agentId = config.elevenlabs.demoAgentId;
@@ -30,9 +31,14 @@ export const triggerDemoCall = async (payload: DemoCallPayload) => {
     client_name: clientName,
     admin_name: adminName,
     tenant_id: tenantSlug,
+    tenant_slug: tenantSlug,
     call_type: 'AGENTX_DEMO',
     current_datetime_utc: new Date().toISOString(),
   };
+
+  if (callLogId) {
+    dynamicVariables.call_log_id = callLogId;
+  }
 
   if (message && message.trim()) {
     dynamicVariables.message = message.trim();

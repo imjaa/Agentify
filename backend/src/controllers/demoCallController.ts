@@ -40,18 +40,18 @@ export const initiateDemoCall = async (req: AuthRequest, res: Response): Promise
     }
 
     const adminName = user.name || req.user?.email || 'Super Admin';
-    const tenantSlug = user.tenantSlug || req.user?.tenantSlug || 'default';
+    const tenantSlug = user.tenantSlug || req.user?.tenantSlug;
 
-    // Trigger ElevenLabs Outbound Call
-    const result = await triggerDemoCall({
-      phoneNumber: phoneNumber.trim(),
-      clientName: clientName.trim(),
-      message: typeof message === 'string' ? message.trim() : undefined,
-      adminName,
-      tenantSlug,
-    });
+    if (!tenantSlug) {
+      res.status(400).json({ error: 'Tenant context is required to initiate demo calls' });
+      return;
+    }
 
-    // Log call initiation immediately
+    const trimmedPhone = phoneNumber.trim();
+    const trimmedClientName = clientName.trim();
+    const trimmedMessage = typeof message === 'string' && message.trim() ? message.trim() : undefined;
+
+    // Step 1: Create CallLog record BEFORE calling ElevenLabs
     const callLog = await loggingService.logCallInitiation({
       callType: 'AGENTX_DEMO',
       callDirection: 'OUTBOUND',
@@ -64,27 +64,72 @@ export const initiateDemoCall = async (req: AuthRequest, res: Response): Promise
       dealName: 'Unknown Deal',
       meetingId: null,
       meetingTitle: null,
-      phoneNumber: phoneNumber.trim(),
+      phoneNumber: trimmedPhone,
       agentId: config.elevenlabs.demoAgentId,
       triggerSource: 'MANUAL',
       triggerUserId: user.id,
-      conversationId: result.conversationId,
-      callSid: result.callSid,
-      dynamicVariables: result.dynamicVariables,
+      dynamicVariables: {
+        client_name: trimmedClientName,
+        admin_name: adminName,
+        tenant_id: tenantSlug,
+        tenant_slug: tenantSlug,
+        call_type: 'AGENTX_DEMO',
+        ...(trimmedMessage ? { message: trimmedMessage } : {}),
+      },
     });
 
-    res.status(200).json({
-      success: true,
-      message: 'Demo call initiated successfully',
-      conversationId: result.conversationId,
-      callSid: result.callSid,
-      callLogId: callLog?.id,
-    });
+    if (!callLog) {
+      res.status(500).json({ error: 'Failed to record call initiation in database' });
+      return;
+    }
+
+    // Step 2: Trigger ElevenLabs Outbound Call with callLogId in dynamic variables
+    try {
+      const result = await triggerDemoCall({
+        phoneNumber: trimmedPhone,
+        clientName: trimmedClientName,
+        message: trimmedMessage,
+        adminName,
+        tenantSlug,
+        callLogId: callLog.id,
+      });
+
+      // Step 3: Update CallLog with conversationId and callSid upon successful dispatch
+      await loggingService.updateCallLogById(callLog.id, {
+        conversationId: result.conversationId,
+        callSid: result.callSid,
+        dynamicVariables: result.dynamicVariables,
+      });
+
+      res.status(200).json({
+        success: true,
+        message: 'Demo call initiated successfully',
+        conversationId: result.conversationId,
+        callSid: result.callSid,
+        callLogId: callLog.id,
+      });
+    } catch (callError: any) {
+      console.error('❌ Error calling ElevenLabs for demo call:', callError.response?.data || callError.message);
+      const errorDetails = callError.response?.data?.detail?.message || callError.response?.data || callError.message;
+      const failureReason = typeof errorDetails === 'string' ? errorDetails : JSON.stringify(errorDetails);
+
+      // Step 4: If ElevenLabs call fails, mark the existing CallLog record as FAILED
+      await loggingService.updateCallLogById(callLog.id, {
+        status: 'FAILED',
+        failureReason,
+      });
+
+      res.status(500).json({
+        error: 'Failed to initiate demo call with ElevenLabs',
+        details: errorDetails,
+        callLogId: callLog.id,
+      });
+    }
   } catch (error: any) {
-    console.error('❌ Error initiating demo call:', error.response?.data || error.message);
+    console.error('❌ Error in initiateDemoCall handler:', error.response?.data || error.message);
     const errorDetails = error.response?.data?.detail?.message || error.response?.data || error.message;
     res.status(500).json({
-      error: 'Failed to initiate demo call',
+      error: 'Internal server error while processing demo call',
       details: errorDetails,
     });
   }

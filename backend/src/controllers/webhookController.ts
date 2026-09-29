@@ -51,8 +51,15 @@ export const handleElevenLabsWebhook = async (req: Request, res: Response): Prom
         console.error('   ⚠️  Failed to save failure webhook:', saveError);
       }
 
-      // Process retry logic (only retries on "no-answer")
-      await handleCallInitiationFailure(req.body);
+      const failureDynamicVars = data?.conversation_initiation_client_data?.dynamic_variables || data?.dynamic_variables || {};
+      const isDemoFailure = data?.agent_id === config.elevenlabs.demoAgentId || failureDynamicVars.call_type === 'AGENTX_DEMO';
+
+      // Process retry logic (only for automated meeting calls, never for demo calls)
+      if (!isDemoFailure) {
+        await handleCallInitiationFailure(req.body);
+      } else {
+        console.log('   ℹ️  Skipping meeting retry queue for AGENTX_DEMO call');
+      }
 
       // Log the webhook
       await loggingService.logWebhook({
@@ -64,10 +71,19 @@ export const handleElevenLabsWebhook = async (req: Request, res: Response): Prom
       });
 
       // Update call log with failure
-      const phoneNumber = data?.metadata?.phone_call?.external_number;
+      const failureCallLogId = failureDynamicVars.call_log_id || failureDynamicVars.callLogId;
+      const failureStatus = data?.failure_reason === 'no-answer' ? 'NO_ANSWER' : data?.failure_reason === 'busy' ? 'BUSY' : 'FAILED';
+      
+      if (failureCallLogId) {
+        await loggingService.updateCallLogById(failureCallLogId, {
+          status: failureStatus,
+          failureReason: data?.failure_reason || 'call_initiation_failure',
+          webhookData: req.body,
+        });
+      }
+
+      const phoneNumber = data?.metadata?.phone_call?.external_number || data?.phone_number;
       if (phoneNumber && data?.agent_id) {
-        // Try to find and update the call log by phone + agent
-        // Note: We might not have conversationId for failed calls
         await loggingService.logActivity({
           activityType: 'WEBHOOK_RECEIVED',
           status: 'SUCCESS',
@@ -75,6 +91,7 @@ export const handleElevenLabsWebhook = async (req: Request, res: Response): Prom
             webhookType: 'call_initiation_failure',
             failureReason: data?.failure_reason,
             phoneNumber,
+            callLogId: failureCallLogId,
           },
         });
       }
@@ -323,8 +340,15 @@ Timestamp: ${new Date(event_timestamp * 1000).toISOString()}
       ...(isInboundCall ? { callDirection: 'INBOUND' as const } : {}),
     };
 
-    // Prefer updating by Call SID (covers inbound calls created before conversationId exists)
-    if (callSid) {
+    // Update call log with completion data
+    // Priority 1: Primary key call_log_id from dynamic variables
+    // Priority 2: Call SID (covers inbound calls created before conversationId exists)
+    // Priority 3: Conversation ID fallback
+    const callLogId = dynamicVariables.call_log_id || dynamicVariables.callLogId;
+
+    if (callLogId) {
+      await loggingService.updateCallLogById(callLogId, completionUpdate);
+    } else if (callSid) {
       const result = await loggingService.updateCallLogByCallSid(callSid, completionUpdate);
 
       // Fallback: if nothing was updated by callSid, try conversationId-based update
