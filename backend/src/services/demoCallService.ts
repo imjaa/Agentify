@@ -33,11 +33,13 @@ export const triggerDemoCall = async (payload: DemoCallPayload) => {
     tenant_id: tenantSlug,
     tenant_slug: tenantSlug,
     call_type: 'AGENTX_DEMO',
+    is_demo_call: 'true',
     current_datetime_utc: new Date().toISOString(),
   };
 
   if (callLogId) {
     dynamicVariables.call_log_id = callLogId;
+    dynamicVariables.callLogId = callLogId;
   }
 
   if (message && message.trim()) {

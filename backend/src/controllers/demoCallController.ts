@@ -74,6 +74,7 @@ export const initiateDemoCall = async (req: AuthRequest, res: Response): Promise
         tenant_id: tenantSlug,
         tenant_slug: tenantSlug,
         call_type: 'AGENTX_DEMO',
+        is_demo_call: 'true',
         ...(trimmedMessage ? { message: trimmedMessage } : {}),
       },
     });
@@ -117,6 +118,7 @@ export const initiateDemoCall = async (req: AuthRequest, res: Response): Promise
       await loggingService.updateCallLogById(callLog.id, {
         status: 'FAILED',
         failureReason,
+        completedAt: new Date(),
       });
 
       res.status(500).json({

@@ -119,8 +119,21 @@ export const handleCallInitiationFailure = async (webhookPayload: CallInitiation
     return;
   }
 
+  // Validate agent - only automated meeting agents (pre-meeting or post-meeting) are eligible for meeting retries.
+  // Explicitly guard against demo calls, Rex calls, info-gathering calls, etc.
+  const isPreMeeting = agent_id === config.elevenlabs.preAgentId;
+  const isPostMeeting = agent_id === config.elevenlabs.postAgentId;
+  const isDemo = agent_id === config.elevenlabs.demoAgentId || 
+                 dynamicVariables.call_type === 'AGENTX_DEMO' || 
+                 dynamicVariables.is_demo_call === 'true';
+
+  if ((!isPreMeeting && !isPostMeeting) || isDemo) {
+    console.log(`   ⏭️  Skipping retry - agent ${agent_id} is not an automated meeting agent (demo or non-meeting call)`);
+    return;
+  }
+
   // Determine call type based on agent ID
-  const callType = agent_id === config.elevenlabs.preAgentId ? 'pre' : 'post';
+  const callType = isPreMeeting ? 'pre' : 'post';
   const retryKey = getRetryKey(phoneNumber, agent_id);
 
   // Get or create retry record (check Redis first, then in-memory)
@@ -392,6 +405,19 @@ export const restoreRetryStateFromRedis = async (): Promise<void> => {
       // Check if max attempts already reached
       if (redisRecord.attemptCount >= redisRecord.maxAttempts) {
         console.log(`   ⏭️  Skipping ${redisRecord.phoneNumber} - max attempts reached`);
+        await retryCache.deleteRetryRecord(redisRecord.phoneNumber, redisRecord.agentId);
+        continue;
+      }
+
+      // Defensive guard: Only restore automated meeting calls
+      const isPreMeeting = redisRecord.agentId === config.elevenlabs.preAgentId;
+      const isPostMeeting = redisRecord.agentId === config.elevenlabs.postAgentId;
+      const isDemo = redisRecord.agentId === config.elevenlabs.demoAgentId || 
+                     redisRecord.dynamicVariables?.call_type === 'AGENTX_DEMO' || 
+                     redisRecord.dynamicVariables?.is_demo_call === 'true';
+
+      if ((!isPreMeeting && !isPostMeeting) || isDemo) {
+        console.log(`   ⏭️  Skipping restored retry for non-meeting agent: ${redisRecord.agentId}`);
         await retryCache.deleteRetryRecord(redisRecord.phoneNumber, redisRecord.agentId);
         continue;
       }
