@@ -4,6 +4,7 @@ export interface TriggerDemoCallPayload {
   phoneNumber: string;
   clientName: string;
   message?: string;
+  tenantSlug?: string;
 }
 
 export interface TriggerDemoCallResponse {

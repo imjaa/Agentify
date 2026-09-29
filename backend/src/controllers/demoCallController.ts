@@ -11,7 +11,7 @@ import { config } from '../config/env';
  */
 export const initiateDemoCall = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { phoneNumber, clientName, message } = req.body;
+    const { phoneNumber, clientName, message, tenantSlug: requestedTenantSlug } = req.body;
 
     if (!phoneNumber || typeof phoneNumber !== 'string' || !phoneNumber.trim()) {
       res.status(400).json({ error: 'Phone number is required' });
@@ -31,7 +31,7 @@ export const initiateDemoCall = async (req: AuthRequest, res: Response): Promise
 
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, name: true, email: true, tenantSlug: true, barrierxUserId: true },
+      select: { id: true, name: true, email: true, tenantSlug: true, barrierxUserId: true, role: true },
     });
 
     if (!user) {
@@ -40,12 +40,45 @@ export const initiateDemoCall = async (req: AuthRequest, res: Response): Promise
     }
 
     const adminName = user.name || req.user?.email || 'Super Admin';
-    const tenantSlug = user.tenantSlug || req.user?.tenantSlug;
+    const isSuperAdmin = user.role === 'SUPER_ADMIN' || req.user?.role === 'SUPER_ADMIN';
 
-    if (!tenantSlug) {
-      res.status(400).json({ error: 'Tenant context is required to initiate demo calls' });
+    // Tenant is sourced directly from the authenticated user (or an authorized requested tenant)
+    // Fail closed: never silently fall back to an implicit 'default'
+    const resolvedTenantSlug = (typeof requestedTenantSlug === 'string' && requestedTenantSlug.trim())
+      ? requestedTenantSlug.trim()
+      : (user.tenantSlug || req.user?.tenantSlug);
+
+    if (!resolvedTenantSlug) {
+      res.status(400).json({
+        error: 'Tenant context is required to initiate demo calls. The authenticated user does not have an assigned tenant.',
+      });
       return;
     }
+
+    // Tenant authorization check
+    if (requestedTenantSlug && requestedTenantSlug.trim() !== user.tenantSlug) {
+      if (!isSuperAdmin) {
+        res.status(403).json({
+          error: 'Forbidden: You do not have permission to initiate demo calls for another tenant',
+        });
+        return;
+      }
+
+      // Verify that the requested tenant exists in the system
+      const tenantExists = await prisma.user.findFirst({
+        where: { tenantSlug: resolvedTenantSlug },
+        select: { id: true },
+      });
+
+      if (!tenantExists) {
+        res.status(400).json({
+          error: `Invalid tenant: Tenant '${resolvedTenantSlug}' does not exist`,
+        });
+        return;
+      }
+    }
+
+    const tenantSlug = resolvedTenantSlug;
 
     const trimmedPhone = phoneNumber.trim();
     const trimmedClientName = clientName.trim();

@@ -340,7 +340,7 @@ export const handleElevenLabsWebhook = async (req: Request, res: Response): Prom
     const dynamicVariables = data.conversation_initiation_client_data?.dynamic_variables || {};
     const dealId = dynamicVariables.dealId || dynamicVariables.deal_id;
     const customerName = dynamicVariables.customer_name;
-    const tenantSlug = dynamicVariables.tenant_slug;
+    const tenantSlug = dynamicVariables.tenant_slug || dynamicVariables.tenant_id;
     const hubspotOwnerId = dynamicVariables.hubspot_owner_id;
     const isInboundCall = dynamicVariables.is_inbound_call === 'true';
 

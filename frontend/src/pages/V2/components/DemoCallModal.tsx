@@ -53,6 +53,7 @@ const DemoCallModal = ({ isOpen, onClose, onSuccess }: DemoCallModalProps) => {
         phoneNumber: phoneNumber.trim(),
         clientName: clientName.trim(),
         message: message.trim() || undefined,
+        tenantSlug: currentUser?.tenantSlug,
       });
 
       toast.success(`Demo call initiated successfully to ${clientName.trim()}!`);
@@ -196,6 +197,10 @@ const DemoCallModal = ({ isOpen, onClose, onSuccess }: DemoCallModalProps) => {
                 <div className="flex items-center justify-between pb-2 border-b border-gray-200">
                   <span className="text-xs font-medium text-subtle">Initiated By</span>
                   <span className="text-xs font-medium text-heading">{adminName}</span>
+                </div>
+                <div className="flex items-center justify-between pb-2 border-b border-gray-200">
+                  <span className="text-xs font-medium text-subtle">Tenant Context</span>
+                  <span className="text-xs font-mono font-medium text-heading">{currentUser?.tenantSlug || 'Not Assigned'}</span>
                 </div>
                 <div className="flex items-center justify-between pb-2 border-b border-gray-200">
                   <span className="text-xs font-medium text-subtle">Call Type</span>
