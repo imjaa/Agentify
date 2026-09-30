@@ -62,31 +62,26 @@ const CrmActionsSection = ({ onViewDetails }: CrmActionsSectionProps) => {
   const actionTypeFilter = filterValues.actionType ?? [];
   const statusFilter = filterValues.status ?? [];
 
-  const filterKey = useMemo(
-    () =>
-      `${actionTypeFilter.join(',')}|${statusFilter.join(',')}|${dateFilter?.mode || ''}:${dateFilter?.startDate || ''}:${dateFilter?.endDate || ''}`,
-    [actionTypeFilter, statusFilter, dateFilter]
-  );
+  const isoDates = useMemo(() => dateFilterToIsoRange(dateFilter), [dateFilter]);
 
   useEffect(() => {
     setPage(1);
-  }, [filterKey]);
+  }, [actionTypeFilter, statusFilter, isoDates]);
 
   const fetchLogs = useCallback(async () => {
     setLoading(true);
     try {
-      const isoDates = dateFilterToIsoRange(dateFilter);
       const response = await loggingService.getCrmActionLogs({
         tenantSlug: tenantSlug || undefined,
         limit: ITEMS_PER_PAGE,
         offset: (page - 1) * ITEMS_PER_PAGE,
         actionType: actionTypeFilter.length > 0 ? actionTypeFilter : undefined,
         status: statusFilter.length > 0 ? statusFilter : undefined,
-        startDate: isoDates.startDate,
-        endDate: isoDates.endDate,
+        startDate: isoDates.startDate || undefined,
+        endDate: isoDates.endDate || undefined,
       });
 
-      if (response.success) {
+      if (response && response.success) {
         setLogs(response.data || []);
         setTotal(response.total || 0);
       }
@@ -96,8 +91,7 @@ const CrmActionsSection = ({ onViewDetails }: CrmActionsSectionProps) => {
     } finally {
       setLoading(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, tenantSlug, filterKey]);
+  }, [page, tenantSlug, actionTypeFilter, statusFilter, isoDates]);
 
   useEffect(() => {
     fetchLogs();

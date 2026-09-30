@@ -61,31 +61,26 @@ const SmsSentSection = ({ onViewDetails }: SmsSentSectionProps) => {
   const statusFilter = filterValues.status ?? [];
   const triggerFilter = filterValues.triggerSource ?? [];
 
-  const filterKey = useMemo(
-    () =>
-      `${statusFilter.join(',')}|${triggerFilter.join(',')}|${dateFilter?.mode || ''}:${dateFilter?.startDate || ''}:${dateFilter?.endDate || ''}`,
-    [statusFilter, triggerFilter, dateFilter]
-  );
+  const isoDates = useMemo(() => dateFilterToIsoRange(dateFilter), [dateFilter]);
 
   useEffect(() => {
     setPage(1);
-  }, [filterKey]);
+  }, [statusFilter, triggerFilter, isoDates]);
 
   const fetchLogs = useCallback(async () => {
     setLoading(true);
     try {
-      const isoDates = dateFilterToIsoRange(dateFilter);
       const response = await loggingService.getSmsLogs({
         tenantSlug: tenantSlug || undefined,
         limit: ITEMS_PER_PAGE,
         offset: (page - 1) * ITEMS_PER_PAGE,
         status: statusFilter.length > 0 ? statusFilter : undefined,
         triggerSource: triggerFilter.length > 0 ? triggerFilter : undefined,
-        startDate: isoDates.startDate,
-        endDate: isoDates.endDate,
+        startDate: isoDates.startDate || undefined,
+        endDate: isoDates.endDate || undefined,
       });
 
-      if (response.success) {
+      if (response && response.success) {
         setLogs(response.data || []);
         setTotal(response.total || 0);
       }
@@ -95,8 +90,7 @@ const SmsSentSection = ({ onViewDetails }: SmsSentSectionProps) => {
     } finally {
       setLoading(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, tenantSlug, filterKey]);
+  }, [page, tenantSlug, statusFilter, triggerFilter, isoDates]);
 
   useEffect(() => {
     fetchLogs();

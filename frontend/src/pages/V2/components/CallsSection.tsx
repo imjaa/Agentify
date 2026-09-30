@@ -72,15 +72,12 @@ const CallsSection = ({ onViewDetails, fixedCallType }: CallsSectionProps) => {
     setDateFilter(null);
   }, [clearAll]);
 
-  // Whenever filters change (including date filter), jump back to the first page so results stay consistent.
-  const filterKey = useMemo(
-    () => `${statusFilter.join(',')}|${callTypeFilter.join(',')}|${dateFilter?.mode ?? ''}|${dateFilter?.startDate ?? ''}|${dateFilter?.endDate ?? ''}`,
-    [statusFilter, callTypeFilter, dateFilter]
-  );
+  const isoDates = useMemo(() => dateFilterToIsoRange(dateFilter), [dateFilter]);
 
+  // Whenever filters change (including date filter), jump back to the first page so results stay consistent.
   useEffect(() => {
     setPage(0);
-  }, [filterKey]);
+  }, [statusFilter, callTypeFilter, isoDates]);
 
   const availableFilters: FilterDef[] = useMemo(() => {
     if (fixedCallType) {
@@ -92,7 +89,6 @@ const CallsSection = ({ onViewDetails, fixedCallType }: CallsSectionProps) => {
   const fetchLogs = useCallback(async () => {
     try {
       setLoading(true);
-      const { startDate, endDate } = dateFilterToIsoRange(dateFilter);
 
       const response = await loggingService.getCallLogs({
         tenantSlug: tenantSlug || undefined,
@@ -100,13 +96,13 @@ const CallsSection = ({ onViewDetails, fixedCallType }: CallsSectionProps) => {
         offset: page * ITEMS_PER_PAGE,
         status: statusFilter.length > 0 ? statusFilter : undefined,
         callType: fixedCallType ? fixedCallType : (callTypeFilter.length > 0 ? callTypeFilter : undefined),
-        startDate,
-        endDate,
+        startDate: isoDates.startDate || undefined,
+        endDate: isoDates.endDate || undefined,
       });
 
-      if (response.success) {
-        setLogs(response.data);
-        setTotal(response.total);
+      if (response && response.success) {
+        setLogs(response.data || []);
+        setTotal(response.total || 0);
       }
     } catch (error: any) {
       console.error('Failed to fetch call logs:', error);
@@ -114,8 +110,7 @@ const CallsSection = ({ onViewDetails, fixedCallType }: CallsSectionProps) => {
     } finally {
       setLoading(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, tenantSlug, filterKey, fixedCallType]);
+  }, [page, tenantSlug, statusFilter, callTypeFilter, fixedCallType, isoDates]);
 
   useEffect(() => {
     fetchLogs();

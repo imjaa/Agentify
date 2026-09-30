@@ -62,20 +62,15 @@ const InfoGatheringSection = ({ onViewDetails, jobRunning }: InfoGatheringSectio
   const statusFilter = filterValues.status ?? [];
   const typeFilter = filterValues.gatheringType ?? [];
 
-  const filterKey = useMemo(
-    () =>
-      `${statusFilter.join(',')}|${typeFilter.join(',')}|${dateFilter?.mode || ''}:${dateFilter?.startDate || ''}:${dateFilter?.endDate || ''}`,
-    [statusFilter, typeFilter, dateFilter]
-  );
+  const isoDates = useMemo(() => dateFilterToIsoRange(dateFilter), [dateFilter]);
 
   useEffect(() => {
     setPage(1);
-  }, [filterKey]);
+  }, [statusFilter, typeFilter, isoDates]);
 
   const fetchRecords = useCallback(async () => {
     setLoading(true);
     try {
-      const isoDates = dateFilterToIsoRange(dateFilter);
       const params = new URLSearchParams({
         limit: ITEMS_PER_PAGE.toString(),
         offset: ((page - 1) * ITEMS_PER_PAGE).toString(),
@@ -104,8 +99,7 @@ const InfoGatheringSection = ({ onViewDetails, jobRunning }: InfoGatheringSectio
     } finally {
       setLoading(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, tenantSlug, filterKey]);
+  }, [page, tenantSlug, statusFilter, typeFilter, isoDates]);
 
   useEffect(() => {
     fetchRecords();

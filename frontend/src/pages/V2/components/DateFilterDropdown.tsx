@@ -123,12 +123,10 @@ const DateFilterDropdown = ({
 
   // Synchronize draft when value changes externally or dropdown opens
   useEffect(() => {
-    if (isOpen) {
-      setDraftMode(value?.mode || 'between');
-      setDraftStart(value?.startDate || '');
-      setDraftEnd(value?.endDate || '');
-    }
-  }, [isOpen, value]);
+    setDraftMode(value?.mode || 'between');
+    setDraftStart(value?.startDate || '');
+    setDraftEnd(value?.endDate || '');
+  }, [value, isOpen]);
 
   // Click outside listener
   useEffect(() => {
@@ -183,6 +181,7 @@ const DateFilterDropdown = ({
   const handleClear = () => {
     setDraftStart('');
     setDraftEnd('');
+    setDraftMode('between');
     onChange?.(null);
     setIsOpen(false);
   };
@@ -259,17 +258,23 @@ const DateFilterDropdown = ({
           <span
             role="button"
             tabIndex={0}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+            }}
             onClick={(e) => {
+              e.preventDefault();
               e.stopPropagation();
               handleClear();
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
                 e.stopPropagation();
                 handleClear();
               }
             }}
-            className="ml-0.5 p-0.5 rounded-full hover:bg-brand/15 text-brand transition-colors cursor-pointer"
+            className="ml-0.5 p-0.5 rounded-full hover:bg-brand/15 text-brand transition-colors cursor-pointer pointer-events-auto [&_svg]:pointer-events-auto"
             title="Clear date filter"
           >
             <X className="h-3 w-3" />

@@ -102,9 +102,7 @@ const DealsSearchBar = ({
     (isDateActive ? 1 : 0);
 
   const handleClearAll = () => {
-    if (isDateActive && onDateFilterChange) {
-      onDateFilterChange(null);
-    }
+    onDateFilterChange?.(null);
     onClearAll?.();
   };
 
@@ -358,7 +356,11 @@ const ActiveFilterChips = ({
           <span>{getDateFilterDisplayLabel(dateFilterValue)}</span>
           <button
             type="button"
-            onClick={onRemoveDate}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onRemoveDate?.();
+            }}
             aria-label="Remove date filter"
             className="ml-0.5 p-0.5 rounded-full hover:bg-brand/15 text-brand transition-colors"
           >
