@@ -755,6 +755,7 @@ enum CallType {
   BARRIERX_INFO_GATHERING
   NL_WORKFLOW
   REX
+  AGENTX_DEMO
 }
 
 enum CallPurpose {

@@ -14,7 +14,8 @@ export type FilterTab =
   | 'clients-meetings'
   | 'clients-deals'
   | 'sms-sent'
-  | 'crm-actions';
+  | 'crm-actions'
+  | 'demo-calls';
 
 export interface DealContact {
   name: string;

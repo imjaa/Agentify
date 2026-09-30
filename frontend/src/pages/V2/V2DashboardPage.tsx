@@ -62,8 +62,12 @@ const V2DashboardPage = () => {
   const isClientsMeetingsTab = pathname.includes('/clients-meetings');
   const isSmsSentTab = pathname.includes('/sms-sent');
   const isCrmActionsTab = pathname.includes('/crm-actions');
+  const isDemoCallsTab = pathname.includes('/demo-calls');
 
   const renderActiveSection = () => {
+    if (isDemoCallsTab) {
+      return <CallsSection onViewDetails={setSelectedCall} fixedCallType="AGENTX_DEMO" />;
+    }
     if (isCrmActionsTab) {
       return <CrmActionsSection onViewDetails={setSelectedCrmAction} />;
     }

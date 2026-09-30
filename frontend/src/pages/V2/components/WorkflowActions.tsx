@@ -1,4 +1,4 @@
-import { Play, Plus, Info, Target, XCircle, AlertTriangle, Clock, Loader2, Square, X, Sparkles } from 'lucide-react';
+import { Play, Plus, Info, Target, XCircle, AlertTriangle, Clock, Loader2, Square, X, Sparkles, PhoneCall } from 'lucide-react';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { API_BASE_URL } from '@/config/api';
 import { toast } from 'sonner';
@@ -6,6 +6,8 @@ import api from '@/services/api';
 import type { WorkflowExecStatus } from './AddWorkflowModal';
 import { useTenant } from '@/contexts/TenantContext';
 import { getPersistedWorkflowExec, clearWorkflowExec } from './AddWorkflowModal';
+import { isSuperAdmin } from '@/services/authService';
+import DemoCallModal from './DemoCallModal';
 
 export interface JobStatus {
   isRunning: boolean;
@@ -175,6 +177,8 @@ const WorkflowActions = ({ onAddWorkflow, onJobStatusChange, onViewWorkflowExec,
   const [initialLoading, setInitialLoading] = useState(true);
   const [workflowExec, setWorkflowExec] = useState<WorkflowExecStatus | null>(null);
   const [wfCancelling, setWfCancelling] = useState(false);
+  const [isDemoCallOpen, setIsDemoCallOpen] = useState(false);
+  const superAdmin = isSuperAdmin();
 
   const persisted = getPersistedJob();
   const [jobStatus, setJobStatus] = useState<JobStatus | null>(
@@ -408,13 +412,24 @@ const WorkflowActions = ({ onAddWorkflow, onJobStatusChange, onViewWorkflowExec,
             )}
           </div>
         </div>
-        <button
-          onClick={onAddWorkflow}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-white bg-brand hover:bg-brand-hover px-3.5 py-2 rounded-lg transition-colors"
-        >
-          <Plus className="h-4 w-4" />
-          Add workflow
-        </button>
+        <div className="flex items-center gap-2">
+          {superAdmin && (
+            <button
+              onClick={() => setIsDemoCallOpen(true)}
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-heading bg-white border border-gray-200 hover:bg-gray-50 px-3.5 py-2 rounded-lg transition-colors shadow-sm"
+            >
+              <PhoneCall className="h-4 w-4 text-brand" />
+              Demo Call
+            </button>
+          )}
+          <button
+            onClick={onAddWorkflow}
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-white bg-brand hover:bg-brand-hover px-3.5 py-2 rounded-lg transition-colors"
+          >
+            <Plus className="h-4 w-4" />
+            Add workflow
+          </button>
+        </div>
       </div>
 
       {/* Checking status indicator on initial load */}
@@ -547,6 +562,11 @@ const WorkflowActions = ({ onAddWorkflow, onJobStatusChange, onViewWorkflowExec,
           />
         ))}
       </div>
+
+      <DemoCallModal
+        isOpen={isDemoCallOpen}
+        onClose={() => setIsDemoCallOpen(false)}
+      />
     </div>
   );
 };

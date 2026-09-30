@@ -147,6 +147,7 @@ const router = createBrowserRouter([
       { path: 'clients-deals', element: <V2DashboardPage /> },
       { path: 'sms-sent', element: <V2DashboardPage /> },
       { path: 'crm-actions', element: <V2DashboardPage /> },
+      { path: 'demo-calls', element: <V2DashboardPage /> },
       {
         path: 'settings',
         element: <V2SettingsPage />,

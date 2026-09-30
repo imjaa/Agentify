@@ -67,6 +67,9 @@ const CallsLog: React.FC<CallsLogProps> = ({
     if (type === 'REX') {
       return 'bg-teal-500/10 text-teal-700 dark:text-teal-400 border-teal-200 dark:border-teal-500/30';
     }
+    if (type === 'AGENTX_DEMO') {
+      return 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/30';
+    }
     return type === 'PRE_CALL'
       ? 'bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-500/30'
       : 'bg-purple-500/10 text-purple-700 dark:text-purple-400 border-purple-200 dark:border-purple-500/30';
@@ -74,6 +77,7 @@ const CallsLog: React.FC<CallsLogProps> = ({
 
   const formatCallTypeLabel = (type: string) => {
     if (type === 'REX') return 'REX';
+    if (type === 'AGENTX_DEMO') return 'Demo Call';
     return type.replace('_', '-');
   };
 

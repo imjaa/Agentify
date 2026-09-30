@@ -9,6 +9,7 @@ import { CLIENT_RENEG_LIMIT } from 'tls';
 import { handleCallInitiationFailure, markCallAsSuccessful } from '../services/callRetryService';
 import * as loggingService from '../services/loggingService';
 import prisma from '../config/database';
+import { CallStatus } from '@prisma/client';
 import { decrementRexConcurrency } from './externalCallsController';
 
 export const handleElevenLabsWebhook = async (req: Request, res: Response): Promise<void> => {
@@ -51,8 +52,124 @@ export const handleElevenLabsWebhook = async (req: Request, res: Response): Prom
         console.error('   ⚠️  Failed to save failure webhook:', saveError);
       }
 
-      // Process retry logic (only retries on "no-answer")
-      await handleCallInitiationFailure(req.body);
+      const failureDynamicVars = data?.conversation_initiation_client_data?.dynamic_variables || data?.dynamic_variables || {};
+      const failureCallLogId = failureDynamicVars.call_log_id || failureDynamicVars.callLogId;
+      const callSid = data?.metadata?.phone_call?.call_sid || data?.call_sid;
+      const conversationId = data?.conversation_id || data?.metadata?.conversation_id;
+      const phoneNumber = data?.metadata?.phone_call?.external_number || data?.phone_number || data?.to_number;
+      const failureReason = data?.failure_reason || 'call_initiation_failure';
+      const completedAt = event_timestamp ? new Date(event_timestamp * 1000) : new Date();
+
+      const failureStatus: CallStatus = 
+        data?.failure_reason === 'no-answer' ? 'NO_ANSWER' : 
+        data?.failure_reason === 'busy' ? 'BUSY' : 
+        'FAILED';
+
+      let isDemoFailure = 
+        data?.agent_id === config.elevenlabs.demoAgentId || 
+        failureDynamicVars.call_type === 'AGENTX_DEMO' ||
+        failureDynamicVars.is_demo_call === 'true';
+
+      let resolvedCallLogId = failureCallLogId;
+      let logUpdated = false;
+
+      const failureUpdate = {
+        status: failureStatus,
+        failureReason,
+        completedAt,
+        webhookData: req.body,
+      };
+
+      // Priority 1: Primary key call_log_id from dynamic variables
+      if (failureCallLogId) {
+        const updated = await loggingService.updateCallLogById(failureCallLogId, failureUpdate);
+        if (updated) {
+          logUpdated = true;
+          if (updated.callType === 'AGENTX_DEMO') {
+            isDemoFailure = true;
+          }
+          console.log(`   ✅ Updated CallLog by ID: ${failureCallLogId}`);
+        }
+      }
+
+      // Priority 2: Call SID (if call_log_id was absent or update failed)
+      if (!logUpdated && callSid) {
+        const matchingLog = await prisma.callLog.findFirst({
+          where: { callSid },
+        });
+        if (matchingLog) {
+          resolvedCallLogId = matchingLog.id;
+          if (matchingLog.callType === 'AGENTX_DEMO') {
+            isDemoFailure = true;
+          }
+          await loggingService.updateCallLogById(matchingLog.id, failureUpdate);
+          logUpdated = true;
+          console.log(`   ✅ Matched and updated CallLog by callSid: ${callSid} (${matchingLog.id})`);
+        }
+      }
+
+      // Priority 3: Conversation ID fallback
+      if (!logUpdated && conversationId) {
+        const matchingLog = await prisma.callLog.findFirst({
+          where: { conversationId },
+        });
+        if (matchingLog) {
+          resolvedCallLogId = matchingLog.id;
+          if (matchingLog.callType === 'AGENTX_DEMO') {
+            isDemoFailure = true;
+          }
+          await loggingService.updateCallLogById(matchingLog.id, failureUpdate);
+          logUpdated = true;
+          console.log(`   ✅ Matched and updated CallLog by conversationId: ${conversationId} (${matchingLog.id})`);
+        }
+      }
+
+      // Priority 4: Scoped fallback for demo calls or recently initiated calls
+      // If dynamic variables and IDs were missing/stripped, match most recent INITIATED call in last 15 min
+      if (!logUpdated && phoneNumber) {
+        try {
+          const matchingLog = await prisma.callLog.findFirst({
+            where: {
+              phoneNumber,
+              ...(isDemoFailure ? { callType: 'AGENTX_DEMO' } : {}),
+              status: 'INITIATED',
+              createdAt: {
+                gte: new Date(Date.now() - 15 * 60 * 1000), // last 15 minutes
+              },
+            },
+            orderBy: {
+              createdAt: 'desc',
+            },
+          });
+
+          if (matchingLog) {
+            resolvedCallLogId = matchingLog.id;
+            if (matchingLog.callType === 'AGENTX_DEMO') {
+              isDemoFailure = true;
+            }
+            await loggingService.updateCallLogById(matchingLog.id, {
+              ...failureUpdate,
+              ...(conversationId ? { conversationId } : {}),
+              ...(callSid ? { callSid } : {}),
+            });
+            logUpdated = true;
+            console.log(`   ✅ Matched and updated recent initiated CallLog ${matchingLog.id} for phone ${phoneNumber}`);
+          }
+        } catch (findErr) {
+          console.error('   ⚠️ Error finding matching initiated call log:', findErr);
+        }
+      }
+
+      if (!logUpdated) {
+        console.warn(`   ⚠️ Could not resolve CallLog record for failed call to phone: ${phoneNumber || 'unknown'}`);
+      }
+
+      // Process retry logic (only for automated meeting calls, strictly never for demo calls)
+      if (!isDemoFailure) {
+        await handleCallInitiationFailure(req.body);
+      } else {
+        console.log('   ℹ️  Skipping meeting retry queue for AGENTX_DEMO call');
+      }
 
       // Log the webhook
       await loggingService.logWebhook({
@@ -63,11 +180,7 @@ export const handleElevenLabsWebhook = async (req: Request, res: Response): Prom
         payload: req.body,
       });
 
-      // Update call log with failure
-      const phoneNumber = data?.metadata?.phone_call?.external_number;
       if (phoneNumber && data?.agent_id) {
-        // Try to find and update the call log by phone + agent
-        // Note: We might not have conversationId for failed calls
         await loggingService.logActivity({
           activityType: 'WEBHOOK_RECEIVED',
           status: 'SUCCESS',
@@ -75,6 +188,7 @@ export const handleElevenLabsWebhook = async (req: Request, res: Response): Prom
             webhookType: 'call_initiation_failure',
             failureReason: data?.failure_reason,
             phoneNumber,
+            callLogId: resolvedCallLogId,
           },
         });
       }
@@ -108,6 +222,8 @@ export const handleElevenLabsWebhook = async (req: Request, res: Response): Prom
       dynamicCallType === 'NL_WORKFLOW';
     const isRexCall = agentId === config.elevenlabs.rexAgentId ||
       dynamicCallType === 'REX';
+    const isAgentXDemoCall = agentId === config.elevenlabs.demoAgentId ||
+      dynamicCallType === 'AGENTX_DEMO';
 
     const callType = isBarrierXInfoCall
       ? 'BARRIERX_INFO_GATHERING'
@@ -115,11 +231,13 @@ export const handleElevenLabsWebhook = async (req: Request, res: Response): Prom
         ? 'NL_WORKFLOW'
         : isRexCall
           ? 'REX'
-          : isPreMeetingCall
-            ? 'PRE-MEETING'
-            : isPostMeetingCall
-              ? 'POST-MEETING'
-              : 'UNKNOWN';
+          : isAgentXDemoCall
+            ? 'AGENTX_DEMO'
+            : isPreMeetingCall
+              ? 'PRE-MEETING'
+              : isPostMeetingCall
+                ? 'POST-MEETING'
+                : 'UNKNOWN';
 
     console.log(`📋 Type: ${type}`);
     console.log(`📋 Call Type: ${callType} 🎯`);
@@ -185,7 +303,9 @@ export const handleElevenLabsWebhook = async (req: Request, res: Response): Prom
         ? 'elevenlabs-pre-call-latest.json'
         : isPostMeetingCall
           ? 'elevenlabs-post-call-latest.json'
-          : 'elevenlabs-unknown-call-latest.json';
+          : isAgentXDemoCall
+            ? 'elevenlabs-demo-call-latest.json'
+            : 'elevenlabs-unknown-call-latest.json';
 
       const filePath = join(__dirname, '../../webhooks', fileName);
       await writeFile(filePath, JSON.stringify(req.body, null, 2), 'utf-8');
@@ -220,7 +340,7 @@ export const handleElevenLabsWebhook = async (req: Request, res: Response): Prom
     const dynamicVariables = data.conversation_initiation_client_data?.dynamic_variables || {};
     const dealId = dynamicVariables.dealId || dynamicVariables.deal_id;
     const customerName = dynamicVariables.customer_name;
-    const tenantSlug = dynamicVariables.tenant_slug;
+    const tenantSlug = dynamicVariables.tenant_slug || dynamicVariables.tenant_id;
     const hubspotOwnerId = dynamicVariables.hubspot_owner_id;
     const isInboundCall = dynamicVariables.is_inbound_call === 'true';
 
@@ -297,28 +417,81 @@ Timestamp: ${new Date(event_timestamp * 1000).toISOString()}
       payload: req.body,
     });
 
+    const finalCallStatus = (status === 'failed' || type === 'call_failed')
+      ? ('FAILED' as const)
+      : (status === 'no-answer')
+        ? ('NO_ANSWER' as const)
+        : (status === 'busy')
+          ? ('BUSY' as const)
+          : ('COMPLETED' as const);
+
     // Update call log with completion data
     const completionUpdate = {
       conversationId,
-      status: 'COMPLETED' as const,
+      status: finalCallStatus,
       completedAt: new Date(event_timestamp * 1000),
       duration: callDuration,
       callSuccessful: callSuccessful === 'success',
       transcriptSummary: transcriptSummary,
+      failureReason: finalCallStatus !== 'COMPLETED' ? (terminationReason !== 'Unknown' ? terminationReason : status) : undefined,
       webhookData: req.body,
       ...(isInboundCall ? { callDirection: 'INBOUND' as const } : {}),
     };
 
-    // Prefer updating by Call SID (covers inbound calls created before conversationId exists)
-    if (callSid) {
-      const result = await loggingService.updateCallLogByCallSid(callSid, completionUpdate);
+    // Update call log with completion data
+    // Priority 1: Primary key call_log_id from dynamic variables
+    // Priority 2: Call SID (covers inbound calls created before conversationId exists)
+    // Priority 3: Conversation ID fallback
+    const callLogId = dynamicVariables.call_log_id || dynamicVariables.callLogId;
 
-      // Fallback: if nothing was updated by callSid, try conversationId-based update
-      if (result?.count === 0 && conversationId) {
-        await loggingService.updateCallLog(conversationId, completionUpdate);
+    let completionUpdated = false;
+    if (callLogId) {
+      const res = await loggingService.updateCallLogById(callLogId, completionUpdate);
+      if (res) completionUpdated = true;
+    }
+
+    if (!completionUpdated && callSid) {
+      const result = await loggingService.updateCallLogByCallSid(callSid, completionUpdate);
+      if (result && result.count > 0) {
+        completionUpdated = true;
       }
-    } else if (conversationId) {
-      await loggingService.updateCallLog(conversationId, completionUpdate);
+    }
+
+    if (!completionUpdated && conversationId) {
+      const result = await loggingService.updateCallLog(conversationId, completionUpdate);
+      if (result && result.count > 0) {
+        completionUpdated = true;
+      }
+    }
+
+    // Fallback: If demo call completion wasn't matched above, match latest INITIATED demo call for calledNumber
+    if (!completionUpdated && isAgentXDemoCall && calledNumber && calledNumber !== 'Unknown') {
+      try {
+        const matchingLog = await prisma.callLog.findFirst({
+          where: {
+            phoneNumber: calledNumber,
+            callType: 'AGENTX_DEMO',
+            status: 'INITIATED',
+            createdAt: {
+              gte: new Date(Date.now() - 15 * 60 * 1000),
+            },
+          },
+          orderBy: {
+            createdAt: 'desc',
+          },
+        });
+
+        if (matchingLog) {
+          await loggingService.updateCallLogById(matchingLog.id, {
+            ...completionUpdate,
+            ...(callSid ? { callSid } : {}),
+            ...(conversationId ? { conversationId } : {}),
+          });
+          console.log(`   ✅ Matched and updated initiated demo CallLog ${matchingLog.id} on completion`);
+        }
+      } catch (err) {
+        console.error('   ⚠️ Error in fallback demo call completion update:', err);
+      }
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -336,9 +509,8 @@ Timestamp: ${new Date(event_timestamp * 1000).toISOString()}
       }
     }
 
-    // Log note creation as CRM action — skipped for NL workflow calls since
-    // note creation itself was skipped above (handled by the write-back service).
-    if (!isNlWorkflowCall && dealId && tenantSlug && hubspotOwnerId) {
+    // Log note creation as CRM action — skipped for NL workflow calls and demo calls
+    if (!isNlWorkflowCall && !isAgentXDemoCall && dealId && tenantSlug && hubspotOwnerId) {
       await loggingService.logCrmAction({
         actionType: 'NOTE',
         conversationId: conversationId,
