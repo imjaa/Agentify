@@ -4,6 +4,7 @@ import { MessageSquare } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import DealsSearchBar, { type FilterDef } from './DealsSearchBar';
+import { type DateFilterValue, dateFilterToIsoRange } from './DateFilterDropdown';
 import DealsFilterTabs from './DealsFilterTabs';
 import SmsSentTable from './SmsSentTable';
 import * as loggingService from '@/services/loggingService';
@@ -47,6 +48,7 @@ const SmsSentSection = ({ onViewDetails }: SmsSentSectionProps) => {
   const [page, setPage] = useState(1);
   const [searchQuery, setSearchQuery] = useState('');
   const debouncedSearch = useDebounce(searchQuery, 250);
+  const [dateFilter, setDateFilter] = useState<DateFilterValue | null>(null);
 
   const {
     values: filterValues,
@@ -60,8 +62,9 @@ const SmsSentSection = ({ onViewDetails }: SmsSentSectionProps) => {
   const triggerFilter = filterValues.triggerSource ?? [];
 
   const filterKey = useMemo(
-    () => `${statusFilter.join(',')}|${triggerFilter.join(',')}`,
-    [statusFilter, triggerFilter]
+    () =>
+      `${statusFilter.join(',')}|${triggerFilter.join(',')}|${dateFilter?.mode || ''}:${dateFilter?.startDate || ''}:${dateFilter?.endDate || ''}`,
+    [statusFilter, triggerFilter, dateFilter]
   );
 
   useEffect(() => {
@@ -71,12 +74,15 @@ const SmsSentSection = ({ onViewDetails }: SmsSentSectionProps) => {
   const fetchLogs = useCallback(async () => {
     setLoading(true);
     try {
+      const isoDates = dateFilterToIsoRange(dateFilter);
       const response = await loggingService.getSmsLogs({
         tenantSlug: tenantSlug || undefined,
         limit: ITEMS_PER_PAGE,
         offset: (page - 1) * ITEMS_PER_PAGE,
         status: statusFilter.length > 0 ? statusFilter : undefined,
         triggerSource: triggerFilter.length > 0 ? triggerFilter : undefined,
+        startDate: isoDates.startDate,
+        endDate: isoDates.endDate,
       });
 
       if (response.success) {
@@ -114,7 +120,7 @@ const SmsSentSection = ({ onViewDetails }: SmsSentSectionProps) => {
   const startItem = (page - 1) * ITEMS_PER_PAGE + 1;
   const endItem = Math.min(page * ITEMS_PER_PAGE, total);
   const totalPages = Math.ceil(total / ITEMS_PER_PAGE);
-  const hasAnyConstraint = hasActive || debouncedSearch.length > 0;
+  const hasAnyConstraint = hasActive || Boolean(dateFilter) || debouncedSearch.length > 0;
 
   return (
     <div>
@@ -135,7 +141,13 @@ const SmsSentSection = ({ onViewDetails }: SmsSentSectionProps) => {
         filters={SMS_FILTERS}
         values={filterValues}
         onFilterChange={setFilter}
-        onClearAll={clearAll}
+        onClearAll={() => {
+          clearAll();
+          setDateFilter(null);
+        }}
+        enableDateFilter={true}
+        dateFilterValue={dateFilter}
+        onDateFilterChange={setDateFilter}
       />
       <DealsFilterTabs />
 
@@ -167,10 +179,13 @@ const SmsSentSection = ({ onViewDetails }: SmsSentSectionProps) => {
                 ? 'No SMS messages match your current filters. Try clearing a filter or adjusting your search.'
                 : 'SMS notifications will appear here'}
             </p>
-            {hasActive && (
+            {(hasActive || Boolean(dateFilter)) && (
               <button
                 type="button"
-                onClick={clearAll}
+                onClick={() => {
+                  clearAll();
+                  setDateFilter(null);
+                }}
                 className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-brand hover:underline"
               >
                 Clear all filters
@@ -186,7 +201,7 @@ const SmsSentSection = ({ onViewDetails }: SmsSentSectionProps) => {
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-1 py-4">
           <p className="text-xs text-subtle">
             Showing <span className="font-medium text-heading">{startItem}–{endItem}</span> of <span className="font-medium text-heading">{total}</span>
-            {activeCount > 0 && <span className="text-subtle"> · filtered</span>}
+            {(activeCount > 0 || Boolean(dateFilter)) && <span className="text-subtle"> · filtered</span>}
           </p>
           <div className="flex items-center gap-2">
             <Button
