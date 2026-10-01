@@ -68,8 +68,8 @@ const InfoGatheringSection = ({ onViewDetails, jobRunning }: InfoGatheringSectio
     setPage(1);
   }, [statusFilter, typeFilter, isoDates]);
 
-  const fetchRecords = useCallback(async () => {
-    setLoading(true);
+  const fetchRecords = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const params = new URLSearchParams({
         limit: ITEMS_PER_PAGE.toString(),
@@ -97,7 +97,7 @@ const InfoGatheringSection = ({ onViewDetails, jobRunning }: InfoGatheringSectio
       console.error('Failed to fetch info gathering records:', error);
       toast.error('Failed to load info gathering records');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [page, tenantSlug, statusFilter, typeFilter, isoDates]);
 
@@ -107,7 +107,7 @@ const InfoGatheringSection = ({ onViewDetails, jobRunning }: InfoGatheringSectio
 
   useEffect(() => {
     if (!jobRunning) return;
-    const interval = setInterval(fetchRecords, 5000);
+    const interval = setInterval(() => fetchRecords(true), 5000);
     return () => clearInterval(interval);
   }, [jobRunning, fetchRecords]);
 
@@ -155,7 +155,7 @@ const InfoGatheringSection = ({ onViewDetails, jobRunning }: InfoGatheringSectio
       <DealsFilterTabs />
 
       <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-        {loading && records.length === 0 ? (
+        {loading ? (
           <div className="p-4 sm:p-6 space-y-4">
             {[1, 2, 3, 4, 5].map((i) => (
               <div key={i} className="flex items-center gap-3 sm:gap-4">

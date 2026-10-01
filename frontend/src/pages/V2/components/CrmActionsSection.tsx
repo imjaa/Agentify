@@ -146,7 +146,7 @@ const CrmActionsSection = ({ onViewDetails }: CrmActionsSectionProps) => {
       <DealsFilterTabs />
 
       <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-        {loading && logs.length === 0 ? (
+        {loading ? (
           <div className="p-4 sm:p-6 space-y-4">
             {[1, 2, 3, 4, 5].map((i) => (
               <div key={i} className="flex items-center gap-3 sm:gap-4">
