@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { Calendar } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import DealsSearchBar, { type FilterDef } from './DealsSearchBar';
+import { type DateFilterValue, dateFilterToIsoRange } from './DateFilterDropdown';
 import DealsFilterTabs from './DealsFilterTabs';
 import ClientsMeetingsTable from './ClientsMeetingsTable';
 import * as meetingService from '@/services/meetingService';
@@ -37,6 +38,7 @@ const ClientsMeetingsSection = ({ onViewDetails }: ClientsMeetingsSectionProps) 
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const debouncedSearch = useDebounce(searchQuery, 250);
+  const [dateFilter, setDateFilter] = useState<DateFilterValue | null>(null);
 
   const {
     values: filterValues,
@@ -82,6 +84,18 @@ const ClientsMeetingsSection = ({ onViewDetails }: ClientsMeetingsSectionProps) 
       });
     }
 
+    if (dateFilter) {
+      const iso = dateFilterToIsoRange(dateFilter);
+      result = result.filter((m) => {
+        if (!m.startTime) return false;
+        const d = new Date(m.startTime).getTime();
+        if (isNaN(d)) return false;
+        if (iso.startDate && d < new Date(iso.startDate).getTime()) return false;
+        if (iso.endDate && d > new Date(iso.endDate).getTime()) return false;
+        return true;
+      });
+    }
+
     if (debouncedSearch) {
       const q = debouncedSearch.toLowerCase();
       result = result.filter((m) =>
@@ -94,9 +108,9 @@ const ClientsMeetingsSection = ({ onViewDetails }: ClientsMeetingsSectionProps) 
     }
 
     return result;
-  }, [meetings, statusFilter, timeframeFilter, debouncedSearch]);
+  }, [meetings, statusFilter, timeframeFilter, dateFilter, debouncedSearch]);
 
-  const hasAnyConstraint = hasActive || debouncedSearch.length > 0;
+  const hasAnyConstraint = hasActive || Boolean(dateFilter) || debouncedSearch.length > 0;
 
   return (
     <div>
@@ -117,7 +131,13 @@ const ClientsMeetingsSection = ({ onViewDetails }: ClientsMeetingsSectionProps) 
         filters={MEETINGS_FILTERS}
         values={filterValues}
         onFilterChange={setFilter}
-        onClearAll={clearAll}
+        onClearAll={() => {
+          clearAll();
+          setDateFilter(null);
+        }}
+        enableDateFilter={true}
+        dateFilterValue={dateFilter}
+        onDateFilterChange={setDateFilter}
       />
       <DealsFilterTabs />
 
@@ -149,10 +169,13 @@ const ClientsMeetingsSection = ({ onViewDetails }: ClientsMeetingsSectionProps) 
                 ? 'No meetings match your current filters. Try clearing a filter or adjusting your search.'
                 : 'Meetings will appear here once synced'}
             </p>
-            {hasActive && (
+            {(hasActive || Boolean(dateFilter)) && (
               <button
                 type="button"
-                onClick={clearAll}
+                onClick={() => {
+                  clearAll();
+                  setDateFilter(null);
+                }}
                 className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-brand hover:underline"
               >
                 Clear all filters

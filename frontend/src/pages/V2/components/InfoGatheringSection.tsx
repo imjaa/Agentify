@@ -1,9 +1,10 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { toast } from 'sonner';
 import { Phone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import DealsSearchBar, { type FilterDef } from './DealsSearchBar';
+import { type DateFilterValue, dateFilterToIsoRange } from './DateFilterDropdown';
 import DealsFilterTabs from './DealsFilterTabs';
 import InfoGatheringTable from './InfoGatheringTable';
 import { API_BASE_URL } from '@/config/api';
@@ -48,6 +49,7 @@ const InfoGatheringSection = ({ onViewDetails, jobRunning }: InfoGatheringSectio
   const [page, setPage] = useState(1);
   const [searchQuery, setSearchQuery] = useState('');
   const debouncedSearch = useDebounce(searchQuery, 250);
+  const [dateFilter, setDateFilter] = useState<DateFilterValue | null>(null);
 
   const {
     values: filterValues,
@@ -60,17 +62,34 @@ const InfoGatheringSection = ({ onViewDetails, jobRunning }: InfoGatheringSectio
   const statusFilter = filterValues.status ?? [];
   const typeFilter = filterValues.gatheringType ?? [];
 
-  const filterKey = useMemo(
-    () => `${statusFilter.join(',')}|${typeFilter.join(',')}`,
-    [statusFilter, typeFilter]
-  );
+  const handleDateFilterChange = useCallback((newDateFilter: DateFilterValue | null) => {
+    setDateFilter(newDateFilter);
+    setPage(1);
+  }, []);
 
+  const handleFilterChange = useCallback((id: string, values: string[]) => {
+    setFilter(id, values);
+    setPage(1);
+  }, [setFilter]);
+
+  const handleClearAll = useCallback(() => {
+    clearAll();
+    setDateFilter(null);
+    setPage(1);
+  }, [clearAll]);
+
+  const isoDates = useMemo(() => dateFilterToIsoRange(dateFilter), [dateFilter]);
+
+  // Whenever filters change externally (e.g. navigation), jump back to page 1
   useEffect(() => {
     setPage(1);
-  }, [filterKey]);
+  }, [statusFilter, typeFilter, isoDates]);
 
-  const fetchRecords = useCallback(async () => {
-    setLoading(true);
+  const activeRequestRef = useRef(0);
+
+  const fetchRecords = useCallback(async (silent = false) => {
+    const requestId = ++activeRequestRef.current;
+    if (!silent) setLoading(true);
     try {
       const params = new URLSearchParams({
         limit: ITEMS_PER_PAGE.toString(),
@@ -79,6 +98,8 @@ const InfoGatheringSection = ({ onViewDetails, jobRunning }: InfoGatheringSectio
       if (tenantSlug) params.set('tenantSlug', tenantSlug);
       if (statusFilter.length > 0) params.set('status', statusFilter.join(','));
       if (typeFilter.length > 0) params.set('gatheringType', typeFilter.join(','));
+      if (isoDates.startDate) params.set('startDate', isoDates.startDate);
+      if (isoDates.endDate) params.set('endDate', isoDates.endDate);
 
       const response = await fetch(`${API_BASE_URL}/logs/barrierx-info?${params}`, {
         credentials: 'include',
@@ -90,24 +111,31 @@ const InfoGatheringSection = ({ onViewDetails, jobRunning }: InfoGatheringSectio
       if (!response.ok) throw new Error('Failed to fetch records');
 
       const data = await response.json();
+      if (requestId !== activeRequestRef.current) return;
+
       setRecords(data.data || []);
       setTotal(data.total || 0);
     } catch (error) {
+      if (requestId !== activeRequestRef.current) return;
       console.error('Failed to fetch info gathering records:', error);
       toast.error('Failed to load info gathering records');
     } finally {
-      setLoading(false);
+      if (requestId === activeRequestRef.current && !silent) {
+        setLoading(false);
+      }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, tenantSlug, filterKey]);
+  }, [page, tenantSlug, statusFilter, typeFilter, isoDates]);
 
   useEffect(() => {
     fetchRecords();
+    return () => {
+      activeRequestRef.current++;
+    };
   }, [fetchRecords]);
 
   useEffect(() => {
     if (!jobRunning) return;
-    const interval = setInterval(fetchRecords, 5000);
+    const interval = setInterval(() => fetchRecords(true), 5000);
     return () => clearInterval(interval);
   }, [jobRunning, fetchRecords]);
 
@@ -126,7 +154,7 @@ const InfoGatheringSection = ({ onViewDetails, jobRunning }: InfoGatheringSectio
   const startItem = (page - 1) * ITEMS_PER_PAGE + 1;
   const endItem = Math.min(page * ITEMS_PER_PAGE, total);
   const totalPages = Math.ceil(total / ITEMS_PER_PAGE);
-  const hasAnyConstraint = hasActive || debouncedSearch.length > 0;
+  const hasAnyConstraint = hasActive || Boolean(dateFilter) || debouncedSearch.length > 0;
 
   return (
     <div>
@@ -143,13 +171,16 @@ const InfoGatheringSection = ({ onViewDetails, jobRunning }: InfoGatheringSectio
         onSearch={setSearchQuery}
         filters={INFO_FILTERS}
         values={filterValues}
-        onFilterChange={setFilter}
-        onClearAll={clearAll}
+        onFilterChange={handleFilterChange}
+        onClearAll={handleClearAll}
+        enableDateFilter={true}
+        dateFilterValue={dateFilter}
+        onDateFilterChange={handleDateFilterChange}
       />
       <DealsFilterTabs />
 
       <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-        {loading && records.length === 0 ? (
+        {loading ? (
           <div className="p-4 sm:p-6 space-y-4">
             {[1, 2, 3, 4, 5].map((i) => (
               <div key={i} className="flex items-center gap-3 sm:gap-4">
@@ -176,10 +207,13 @@ const InfoGatheringSection = ({ onViewDetails, jobRunning }: InfoGatheringSectio
                 ? 'No records match your current filters. Try clearing a filter or adjusting your search.'
                 : 'Info gathering records will appear here'}
             </p>
-            {hasActive && (
+            {(hasActive || Boolean(dateFilter)) && (
               <button
                 type="button"
-                onClick={clearAll}
+                onClick={() => {
+                  clearAll();
+                  setDateFilter(null);
+                }}
                 className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-brand hover:underline"
               >
                 Clear all filters
@@ -195,7 +229,7 @@ const InfoGatheringSection = ({ onViewDetails, jobRunning }: InfoGatheringSectio
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-1 py-4">
           <p className="text-xs text-subtle">
             Showing <span className="font-medium text-heading">{startItem}–{endItem}</span> of <span className="font-medium text-heading">{total}</span>
-            {activeCount > 0 && <span className="text-subtle"> · filtered</span>}
+            {(activeCount > 0 || Boolean(dateFilter)) && <span className="text-subtle"> · filtered</span>}
           </p>
           <div className="flex items-center gap-2">
             <Button

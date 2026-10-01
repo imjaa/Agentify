@@ -1,9 +1,13 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { toast } from 'sonner';
 import { Phone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import DealsSearchBar, { type FilterDef } from './DealsSearchBar';
+import DealsSearchBar, {
+  type FilterDef,
+  type DateFilterValue,
+  dateFilterToIsoRange,
+} from './DealsSearchBar';
 import DealsFilterTabs from './DealsFilterTabs';
 import CallsTable from './CallsTable';
 import * as loggingService from '@/services/loggingService';
@@ -49,6 +53,7 @@ const CallsSection = ({ onViewDetails, fixedCallType }: CallsSectionProps) => {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
+  const [dateFilter, setDateFilter] = useState<DateFilterValue | null>(null);
   const debouncedSearch = useDebounce(searchQuery, 250);
 
   const {
@@ -62,17 +67,28 @@ const CallsSection = ({ onViewDetails, fixedCallType }: CallsSectionProps) => {
   const statusFilter = filterValues.status ?? [];
   const callTypeFilter = filterValues.callType ?? [];
 
-  // Whenever filters change, jump back to the first page so results stay consistent.
-  // We key this on the serialized values so a filter flip doesn't also fire for
-  // pagination changes.
-  const filterKey = useMemo(
-    () => `${statusFilter.join(',')}|${callTypeFilter.join(',')}`,
-    [statusFilter, callTypeFilter]
-  );
+  const handleDateFilterChange = useCallback((newDateFilter: DateFilterValue | null) => {
+    setDateFilter(newDateFilter);
+    setPage(0);
+  }, []);
 
+  const handleFilterChange = useCallback((id: string, values: string[]) => {
+    setFilter(id, values);
+    setPage(0);
+  }, [setFilter]);
+
+  const handleClearAll = useCallback(() => {
+    clearAll();
+    setDateFilter(null);
+    setPage(0);
+  }, [clearAll]);
+
+  const isoDates = useMemo(() => dateFilterToIsoRange(dateFilter), [dateFilter]);
+
+  // Whenever filters change externally (e.g. navigation), jump back to page 0
   useEffect(() => {
     setPage(0);
-  }, [filterKey]);
+  }, [statusFilter, callTypeFilter, isoDates]);
 
   const availableFilters: FilterDef[] = useMemo(() => {
     if (fixedCallType) {
@@ -81,32 +97,45 @@ const CallsSection = ({ onViewDetails, fixedCallType }: CallsSectionProps) => {
     return CALLS_FILTERS;
   }, [fixedCallType]);
 
+  const activeRequestRef = useRef(0);
+
   const fetchLogs = useCallback(async () => {
+    const requestId = ++activeRequestRef.current;
     try {
       setLoading(true);
+
       const response = await loggingService.getCallLogs({
         tenantSlug: tenantSlug || undefined,
         limit: ITEMS_PER_PAGE,
         offset: page * ITEMS_PER_PAGE,
         status: statusFilter.length > 0 ? statusFilter : undefined,
         callType: fixedCallType ? fixedCallType : (callTypeFilter.length > 0 ? callTypeFilter : undefined),
+        startDate: isoDates.startDate || undefined,
+        endDate: isoDates.endDate || undefined,
       });
 
-      if (response.success) {
-        setLogs(response.data);
-        setTotal(response.total);
+      if (requestId !== activeRequestRef.current) return;
+
+      if (response && response.success) {
+        setLogs(response.data || []);
+        setTotal(response.total || 0);
       }
     } catch (error: any) {
+      if (requestId !== activeRequestRef.current) return;
       console.error('Failed to fetch call logs:', error);
       toast.error(error.response?.data?.error || 'Failed to load call logs');
     } finally {
-      setLoading(false);
+      if (requestId === activeRequestRef.current) {
+        setLoading(false);
+      }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, tenantSlug, filterKey, fixedCallType]);
+  }, [page, tenantSlug, statusFilter, callTypeFilter, fixedCallType, isoDates]);
 
   useEffect(() => {
     fetchLogs();
+    return () => {
+      activeRequestRef.current++;
+    };
   }, [fetchLogs]);
 
   const filteredLogs = debouncedSearch
@@ -127,7 +156,7 @@ const CallsSection = ({ onViewDetails, fixedCallType }: CallsSectionProps) => {
   const endItem = Math.min((page + 1) * ITEMS_PER_PAGE, total);
   const totalPages = Math.ceil(total / ITEMS_PER_PAGE);
 
-  const hasAnyConstraint = hasActive || debouncedSearch.length > 0;
+  const hasAnyConstraint = hasActive || Boolean(dateFilter) || debouncedSearch.length > 0;
 
   return (
     <div>
@@ -147,15 +176,18 @@ const CallsSection = ({ onViewDetails, fixedCallType }: CallsSectionProps) => {
       <DealsSearchBar
         onSearch={setSearchQuery}
         searchPlaceholder={fixedCallType === 'AGENTX_DEMO' ? 'Search demo calls by client, phone, or status...' : 'Search calls by deal, user, or status...'}
+        enableDateFilter={true}
+        dateFilterValue={dateFilter}
+        onDateFilterChange={handleDateFilterChange}
         filters={availableFilters}
         values={filterValues}
-        onFilterChange={setFilter}
-        onClearAll={clearAll}
+        onFilterChange={handleFilterChange}
+        onClearAll={handleClearAll}
       />
       <DealsFilterTabs />
 
       <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-        {loading && logs.length === 0 ? (
+        {loading ? (
           <div className="p-4 sm:p-6 space-y-4">
             {[1, 2, 3, 4, 5].map((i) => (
               <div key={i} className="flex items-center gap-3 sm:gap-4">
@@ -182,10 +214,10 @@ const CallsSection = ({ onViewDetails, fixedCallType }: CallsSectionProps) => {
                 ? 'No calls match your current filters. Try clearing a filter or adjusting your search.'
                 : 'Call logs will appear here once calls are triggered'}
             </p>
-            {hasActive && (
+            {(hasActive || Boolean(dateFilter)) && (
               <button
                 type="button"
-                onClick={clearAll}
+                onClick={handleClearAll}
                 className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-brand hover:underline"
               >
                 Clear all filters

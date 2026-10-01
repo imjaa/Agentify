@@ -1,9 +1,10 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { toast } from 'sonner';
 import { MessageSquare } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import DealsSearchBar, { type FilterDef } from './DealsSearchBar';
+import { type DateFilterValue, dateFilterToIsoRange } from './DateFilterDropdown';
 import DealsFilterTabs from './DealsFilterTabs';
 import SmsSentTable from './SmsSentTable';
 import * as loggingService from '@/services/loggingService';
@@ -47,6 +48,7 @@ const SmsSentSection = ({ onViewDetails }: SmsSentSectionProps) => {
   const [page, setPage] = useState(1);
   const [searchQuery, setSearchQuery] = useState('');
   const debouncedSearch = useDebounce(searchQuery, 250);
+  const [dateFilter, setDateFilter] = useState<DateFilterValue | null>(null);
 
   const {
     values: filterValues,
@@ -59,16 +61,33 @@ const SmsSentSection = ({ onViewDetails }: SmsSentSectionProps) => {
   const statusFilter = filterValues.status ?? [];
   const triggerFilter = filterValues.triggerSource ?? [];
 
-  const filterKey = useMemo(
-    () => `${statusFilter.join(',')}|${triggerFilter.join(',')}`,
-    [statusFilter, triggerFilter]
-  );
+  const handleDateFilterChange = useCallback((newDateFilter: DateFilterValue | null) => {
+    setDateFilter(newDateFilter);
+    setPage(1);
+  }, []);
 
+  const handleFilterChange = useCallback((id: string, values: string[]) => {
+    setFilter(id, values);
+    setPage(1);
+  }, [setFilter]);
+
+  const handleClearAll = useCallback(() => {
+    clearAll();
+    setDateFilter(null);
+    setPage(1);
+  }, [clearAll]);
+
+  const isoDates = useMemo(() => dateFilterToIsoRange(dateFilter), [dateFilter]);
+
+  // Whenever filters change externally (e.g. navigation), jump back to page 1
   useEffect(() => {
     setPage(1);
-  }, [filterKey]);
+  }, [statusFilter, triggerFilter, isoDates]);
+
+  const activeRequestRef = useRef(0);
 
   const fetchLogs = useCallback(async () => {
+    const requestId = ++activeRequestRef.current;
     setLoading(true);
     try {
       const response = await loggingService.getSmsLogs({
@@ -77,23 +96,32 @@ const SmsSentSection = ({ onViewDetails }: SmsSentSectionProps) => {
         offset: (page - 1) * ITEMS_PER_PAGE,
         status: statusFilter.length > 0 ? statusFilter : undefined,
         triggerSource: triggerFilter.length > 0 ? triggerFilter : undefined,
+        startDate: isoDates.startDate || undefined,
+        endDate: isoDates.endDate || undefined,
       });
 
-      if (response.success) {
+      if (requestId !== activeRequestRef.current) return;
+
+      if (response && response.success) {
         setLogs(response.data || []);
         setTotal(response.total || 0);
       }
     } catch (error: any) {
+      if (requestId !== activeRequestRef.current) return;
       console.error('Failed to fetch SMS logs:', error);
       toast.error(error.response?.data?.error || 'Failed to load SMS logs');
     } finally {
-      setLoading(false);
+      if (requestId === activeRequestRef.current) {
+        setLoading(false);
+      }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, tenantSlug, filterKey]);
+  }, [page, tenantSlug, statusFilter, triggerFilter, isoDates]);
 
   useEffect(() => {
     fetchLogs();
+    return () => {
+      activeRequestRef.current++;
+    };
   }, [fetchLogs]);
 
   const filteredLogs = debouncedSearch
@@ -114,7 +142,7 @@ const SmsSentSection = ({ onViewDetails }: SmsSentSectionProps) => {
   const startItem = (page - 1) * ITEMS_PER_PAGE + 1;
   const endItem = Math.min(page * ITEMS_PER_PAGE, total);
   const totalPages = Math.ceil(total / ITEMS_PER_PAGE);
-  const hasAnyConstraint = hasActive || debouncedSearch.length > 0;
+  const hasAnyConstraint = hasActive || Boolean(dateFilter) || debouncedSearch.length > 0;
 
   return (
     <div>
@@ -134,13 +162,16 @@ const SmsSentSection = ({ onViewDetails }: SmsSentSectionProps) => {
         onSearch={setSearchQuery}
         filters={SMS_FILTERS}
         values={filterValues}
-        onFilterChange={setFilter}
-        onClearAll={clearAll}
+        onFilterChange={handleFilterChange}
+        onClearAll={handleClearAll}
+        enableDateFilter={true}
+        dateFilterValue={dateFilter}
+        onDateFilterChange={handleDateFilterChange}
       />
       <DealsFilterTabs />
 
       <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-        {loading && logs.length === 0 ? (
+        {loading ? (
           <div className="p-4 sm:p-6 space-y-4">
             {[1, 2, 3, 4, 5].map((i) => (
               <div key={i} className="flex items-center gap-3 sm:gap-4">
@@ -167,10 +198,13 @@ const SmsSentSection = ({ onViewDetails }: SmsSentSectionProps) => {
                 ? 'No SMS messages match your current filters. Try clearing a filter or adjusting your search.'
                 : 'SMS notifications will appear here'}
             </p>
-            {hasActive && (
+            {(hasActive || Boolean(dateFilter)) && (
               <button
                 type="button"
-                onClick={clearAll}
+                onClick={() => {
+                  clearAll();
+                  setDateFilter(null);
+                }}
                 className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-brand hover:underline"
               >
                 Clear all filters
@@ -186,7 +220,7 @@ const SmsSentSection = ({ onViewDetails }: SmsSentSectionProps) => {
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-1 py-4">
           <p className="text-xs text-subtle">
             Showing <span className="font-medium text-heading">{startItem}–{endItem}</span> of <span className="font-medium text-heading">{total}</span>
-            {activeCount > 0 && <span className="text-subtle"> · filtered</span>}
+            {(activeCount > 0 || Boolean(dateFilter)) && <span className="text-subtle"> · filtered</span>}
           </p>
           <div className="flex items-center gap-2">
             <Button
