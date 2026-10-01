@@ -1,7 +1,14 @@
-import { Search, SlidersHorizontal, ChevronDown, X } from 'lucide-react';
+import { Search, SlidersHorizontal, ChevronDown, X, Calendar } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import DateFilterDropdown, {
+  type DateFilterValue,
+  type DateFilterMode,
+  isDateFilterActive,
+  getDateFilterDisplayLabel,
+  dateFilterToIsoRange,
+} from './DateFilterDropdown';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -12,6 +19,8 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
+
+export { type DateFilterValue, type DateFilterMode, dateFilterToIsoRange };
 
 export type FilterOption = {
   value: string;
@@ -40,6 +49,14 @@ interface DealsSearchBarProps {
   /** Placeholder text for the search input. */
   searchPlaceholder?: string;
 
+  // -------- Date Filter (optional) --------
+  /** When true, renders DateFilterDropdown in front of other filter dropdowns */
+  enableDateFilter?: boolean;
+  /** Current value for the date filter */
+  dateFilterValue?: DateFilterValue | null;
+  /** Called when date filter changes */
+  onDateFilterChange?: (val: DateFilterValue | null) => void;
+
   // -------- Schema-driven filters (all optional) --------
   /**
    * When provided, renders a dropdown per entry instead of the legacy
@@ -62,6 +79,9 @@ const DealsSearchBar = ({
   onSearch,
   initialQuery = '',
   searchPlaceholder = DEFAULT_PLACEHOLDER,
+  enableDateFilter = false,
+  dateFilterValue = null,
+  onDateFilterChange,
   filters,
   values,
   onFilterChange,
@@ -76,9 +96,15 @@ const DealsSearchBar = ({
   };
 
   const hasSchema = Array.isArray(filters) && filters.length > 0;
-  const activeCount = hasSchema
-    ? filters!.reduce((n, f) => n + ((values?.[f.id]?.length ?? 0) > 0 ? 1 : 0), 0)
-    : 0;
+  const isDateActive = isDateFilterActive(dateFilterValue);
+  const activeCount =
+    (hasSchema ? filters!.reduce((n, f) => n + ((values?.[f.id]?.length ?? 0) > 0 ? 1 : 0), 0) : 0) +
+    (isDateActive ? 1 : 0);
+
+  const handleClearAll = () => {
+    onDateFilterChange?.(null);
+    onClearAll?.();
+  };
 
   return (
     <div className="mb-4">
@@ -95,6 +121,14 @@ const DealsSearchBar = ({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          {/* Date Filter button sits in front of the Status and Call Type buttons */}
+          {enableDateFilter && (
+            <DateFilterDropdown
+              value={dateFilterValue}
+              onChange={onDateFilterChange}
+            />
+          )}
+
           {hasSchema ? (
             <>
               {filters!.map((filter) => (
@@ -118,7 +152,7 @@ const DealsSearchBar = ({
               {activeCount > 0 && onClearAll && (
                 <button
                   type="button"
-                  onClick={onClearAll}
+                  onClick={handleClearAll}
                   className="inline-flex items-center gap-1 text-xs font-medium text-subtle hover:text-heading transition-colors px-2 py-1"
                 >
                   Clear all
@@ -131,10 +165,12 @@ const DealsSearchBar = ({
         </div>
       </div>
 
-      {hasSchema && activeCount > 0 && (
+      {activeCount > 0 && (
         <ActiveFilterChips
-          filters={filters!}
+          filters={filters ?? []}
           values={values ?? {}}
+          dateFilterValue={dateFilterValue}
+          onRemoveDate={() => onDateFilterChange?.(null)}
           onRemove={(id, value) => {
             const current = values?.[id] ?? [];
             onFilterChange?.(
@@ -280,9 +316,17 @@ interface ActiveFilterChipsProps {
   filters: FilterDef[];
   values: Record<string, string[]>;
   onRemove: (id: string, value: string) => void;
+  dateFilterValue?: DateFilterValue | null;
+  onRemoveDate?: () => void;
 }
 
-const ActiveFilterChips = ({ filters, values, onRemove }: ActiveFilterChipsProps) => {
+const ActiveFilterChips = ({
+  filters,
+  values,
+  onRemove,
+  dateFilterValue,
+  onRemoveDate,
+}: ActiveFilterChipsProps) => {
   const chips: Array<{ id: string; value: string; filterLabel: string; optionLabel: string }> = [];
   for (const f of filters) {
     const selected = values[f.id] ?? [];
@@ -297,10 +341,33 @@ const ActiveFilterChips = ({ filters, values, onRemove }: ActiveFilterChipsProps
     }
   }
 
-  if (chips.length === 0) return null;
+  const hasDate = isDateFilterActive(dateFilterValue);
+  if (chips.length === 0 && !hasDate) return null;
 
   return (
     <div className="flex items-center gap-2 flex-wrap mt-3">
+      {hasDate && (
+        <span
+          key="date-filter-chip"
+          className="inline-flex items-center gap-1.5 pl-2.5 pr-1 py-1 text-xs font-medium text-brand bg-brand-light border border-brand/20 rounded-full"
+        >
+          <Calendar className="h-3 w-3 text-brand" />
+          <span className="text-brand/80">Date:</span>
+          <span>{getDateFilterDisplayLabel(dateFilterValue)}</span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onRemoveDate?.();
+            }}
+            aria-label="Remove date filter"
+            className="ml-0.5 p-0.5 rounded-full hover:bg-brand/15 text-brand transition-colors"
+          >
+            <X className="h-3 w-3" />
+          </button>
+        </span>
+      )}
       {chips.map((chip) => (
         <span
           key={`${chip.id}:${chip.value}`}
