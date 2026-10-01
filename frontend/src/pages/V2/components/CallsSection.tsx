@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { toast } from 'sonner';
 import { Phone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -67,14 +67,25 @@ const CallsSection = ({ onViewDetails, fixedCallType }: CallsSectionProps) => {
   const statusFilter = filterValues.status ?? [];
   const callTypeFilter = filterValues.callType ?? [];
 
+  const handleDateFilterChange = useCallback((newDateFilter: DateFilterValue | null) => {
+    setDateFilter(newDateFilter);
+    setPage(0);
+  }, []);
+
+  const handleFilterChange = useCallback((id: string, values: string[]) => {
+    setFilter(id, values);
+    setPage(0);
+  }, [setFilter]);
+
   const handleClearAll = useCallback(() => {
     clearAll();
     setDateFilter(null);
+    setPage(0);
   }, [clearAll]);
 
   const isoDates = useMemo(() => dateFilterToIsoRange(dateFilter), [dateFilter]);
 
-  // Whenever filters change (including date filter), jump back to the first page so results stay consistent.
+  // Whenever filters change externally (e.g. navigation), jump back to page 0
   useEffect(() => {
     setPage(0);
   }, [statusFilter, callTypeFilter, isoDates]);
@@ -86,7 +97,10 @@ const CallsSection = ({ onViewDetails, fixedCallType }: CallsSectionProps) => {
     return CALLS_FILTERS;
   }, [fixedCallType]);
 
+  const activeRequestRef = useRef(0);
+
   const fetchLogs = useCallback(async () => {
+    const requestId = ++activeRequestRef.current;
     try {
       setLoading(true);
 
@@ -100,20 +114,28 @@ const CallsSection = ({ onViewDetails, fixedCallType }: CallsSectionProps) => {
         endDate: isoDates.endDate || undefined,
       });
 
+      if (requestId !== activeRequestRef.current) return;
+
       if (response && response.success) {
         setLogs(response.data || []);
         setTotal(response.total || 0);
       }
     } catch (error: any) {
+      if (requestId !== activeRequestRef.current) return;
       console.error('Failed to fetch call logs:', error);
       toast.error(error.response?.data?.error || 'Failed to load call logs');
     } finally {
-      setLoading(false);
+      if (requestId === activeRequestRef.current) {
+        setLoading(false);
+      }
     }
   }, [page, tenantSlug, statusFilter, callTypeFilter, fixedCallType, isoDates]);
 
   useEffect(() => {
     fetchLogs();
+    return () => {
+      activeRequestRef.current++;
+    };
   }, [fetchLogs]);
 
   const filteredLogs = debouncedSearch
@@ -156,10 +178,10 @@ const CallsSection = ({ onViewDetails, fixedCallType }: CallsSectionProps) => {
         searchPlaceholder={fixedCallType === 'AGENTX_DEMO' ? 'Search demo calls by client, phone, or status...' : 'Search calls by deal, user, or status...'}
         enableDateFilter={true}
         dateFilterValue={dateFilter}
-        onDateFilterChange={setDateFilter}
+        onDateFilterChange={handleDateFilterChange}
         filters={availableFilters}
         values={filterValues}
-        onFilterChange={setFilter}
+        onFilterChange={handleFilterChange}
         onClearAll={handleClearAll}
       />
       <DealsFilterTabs />

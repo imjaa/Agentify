@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { toast } from 'sonner';
 import { Phone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -62,13 +62,33 @@ const InfoGatheringSection = ({ onViewDetails, jobRunning }: InfoGatheringSectio
   const statusFilter = filterValues.status ?? [];
   const typeFilter = filterValues.gatheringType ?? [];
 
+  const handleDateFilterChange = useCallback((newDateFilter: DateFilterValue | null) => {
+    setDateFilter(newDateFilter);
+    setPage(1);
+  }, []);
+
+  const handleFilterChange = useCallback((id: string, values: string[]) => {
+    setFilter(id, values);
+    setPage(1);
+  }, [setFilter]);
+
+  const handleClearAll = useCallback(() => {
+    clearAll();
+    setDateFilter(null);
+    setPage(1);
+  }, [clearAll]);
+
   const isoDates = useMemo(() => dateFilterToIsoRange(dateFilter), [dateFilter]);
 
+  // Whenever filters change externally (e.g. navigation), jump back to page 1
   useEffect(() => {
     setPage(1);
   }, [statusFilter, typeFilter, isoDates]);
 
+  const activeRequestRef = useRef(0);
+
   const fetchRecords = useCallback(async (silent = false) => {
+    const requestId = ++activeRequestRef.current;
     if (!silent) setLoading(true);
     try {
       const params = new URLSearchParams({
@@ -91,18 +111,26 @@ const InfoGatheringSection = ({ onViewDetails, jobRunning }: InfoGatheringSectio
       if (!response.ok) throw new Error('Failed to fetch records');
 
       const data = await response.json();
+      if (requestId !== activeRequestRef.current) return;
+
       setRecords(data.data || []);
       setTotal(data.total || 0);
     } catch (error) {
+      if (requestId !== activeRequestRef.current) return;
       console.error('Failed to fetch info gathering records:', error);
       toast.error('Failed to load info gathering records');
     } finally {
-      if (!silent) setLoading(false);
+      if (requestId === activeRequestRef.current && !silent) {
+        setLoading(false);
+      }
     }
   }, [page, tenantSlug, statusFilter, typeFilter, isoDates]);
 
   useEffect(() => {
     fetchRecords();
+    return () => {
+      activeRequestRef.current++;
+    };
   }, [fetchRecords]);
 
   useEffect(() => {
@@ -143,14 +171,11 @@ const InfoGatheringSection = ({ onViewDetails, jobRunning }: InfoGatheringSectio
         onSearch={setSearchQuery}
         filters={INFO_FILTERS}
         values={filterValues}
-        onFilterChange={setFilter}
-        onClearAll={() => {
-          clearAll();
-          setDateFilter(null);
-        }}
+        onFilterChange={handleFilterChange}
+        onClearAll={handleClearAll}
         enableDateFilter={true}
         dateFilterValue={dateFilter}
-        onDateFilterChange={setDateFilter}
+        onDateFilterChange={handleDateFilterChange}
       />
       <DealsFilterTabs />
 

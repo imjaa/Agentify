@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { toast } from 'sonner';
 import { MessageSquare } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -61,13 +61,33 @@ const SmsSentSection = ({ onViewDetails }: SmsSentSectionProps) => {
   const statusFilter = filterValues.status ?? [];
   const triggerFilter = filterValues.triggerSource ?? [];
 
+  const handleDateFilterChange = useCallback((newDateFilter: DateFilterValue | null) => {
+    setDateFilter(newDateFilter);
+    setPage(1);
+  }, []);
+
+  const handleFilterChange = useCallback((id: string, values: string[]) => {
+    setFilter(id, values);
+    setPage(1);
+  }, [setFilter]);
+
+  const handleClearAll = useCallback(() => {
+    clearAll();
+    setDateFilter(null);
+    setPage(1);
+  }, [clearAll]);
+
   const isoDates = useMemo(() => dateFilterToIsoRange(dateFilter), [dateFilter]);
 
+  // Whenever filters change externally (e.g. navigation), jump back to page 1
   useEffect(() => {
     setPage(1);
   }, [statusFilter, triggerFilter, isoDates]);
 
+  const activeRequestRef = useRef(0);
+
   const fetchLogs = useCallback(async () => {
+    const requestId = ++activeRequestRef.current;
     setLoading(true);
     try {
       const response = await loggingService.getSmsLogs({
@@ -80,20 +100,28 @@ const SmsSentSection = ({ onViewDetails }: SmsSentSectionProps) => {
         endDate: isoDates.endDate || undefined,
       });
 
+      if (requestId !== activeRequestRef.current) return;
+
       if (response && response.success) {
         setLogs(response.data || []);
         setTotal(response.total || 0);
       }
     } catch (error: any) {
+      if (requestId !== activeRequestRef.current) return;
       console.error('Failed to fetch SMS logs:', error);
       toast.error(error.response?.data?.error || 'Failed to load SMS logs');
     } finally {
-      setLoading(false);
+      if (requestId === activeRequestRef.current) {
+        setLoading(false);
+      }
     }
   }, [page, tenantSlug, statusFilter, triggerFilter, isoDates]);
 
   useEffect(() => {
     fetchLogs();
+    return () => {
+      activeRequestRef.current++;
+    };
   }, [fetchLogs]);
 
   const filteredLogs = debouncedSearch
@@ -134,14 +162,11 @@ const SmsSentSection = ({ onViewDetails }: SmsSentSectionProps) => {
         onSearch={setSearchQuery}
         filters={SMS_FILTERS}
         values={filterValues}
-        onFilterChange={setFilter}
-        onClearAll={() => {
-          clearAll();
-          setDateFilter(null);
-        }}
+        onFilterChange={handleFilterChange}
+        onClearAll={handleClearAll}
         enableDateFilter={true}
         dateFilterValue={dateFilter}
-        onDateFilterChange={setDateFilter}
+        onDateFilterChange={handleDateFilterChange}
       />
       <DealsFilterTabs />
 
