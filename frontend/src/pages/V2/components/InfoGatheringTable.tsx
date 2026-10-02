@@ -75,6 +75,15 @@ const formatTimestamp = (ts?: string | null) => {
   });
 };
 
+const formatRecordDate = (ts?: string | null) => {
+  if (!ts) return { date: '--', time: '' };
+  const d = new Date(ts);
+  return {
+    date: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+    time: d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true }),
+  };
+};
+
 const CompanyAvatar = ({ id }: { id: string }) => {
   const hash = id.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
   const svgIndex = hash % 3;
@@ -114,7 +123,7 @@ interface ExpandedRowProps {
 
 const ExpandedRow = ({ record, onViewDetails }: ExpandedRowProps) => (
   <TableRow className="bg-white hover:bg-white border-b-0">
-    <TableCell colSpan={6} className="p-0 border-b border-default">
+    <TableCell colSpan={7} className="p-0 border-b border-default">
       <div className="relative px-5 pb-5 pt-2">
         <div className="absolute left-0 top-0 bottom-0 w-0.5 bg-[#DB475D]" />
 
@@ -219,6 +228,9 @@ const MobileInfoCard = ({ record, isExpanded, onToggle, onViewDetails }: MobileI
           </MobileField>
           <MobileField label="Duration">
             <span className="text-sm font-medium text-heading">{formatDuration(record.callDuration)}</span>
+          </MobileField>
+          <MobileField label="Date">
+            <span className="text-sm font-medium text-heading">{formatRecordDate(record.initiatedAt || record.createdAt).date}</span>
           </MobileField>
           <MobileField label="Type">
             <span className={cn('inline-flex px-2 py-0.5 text-xs font-medium rounded-md', GATHERING_TYPE_STYLES[record.gatheringType] || 'bg-gray-50 text-gray-600')}>
@@ -334,6 +346,9 @@ const InfoGatheringTable = ({ records, onViewDetails }: InfoGatheringTableProps)
                 Duration
               </TableHead>
               <TableHead className="text-left py-3 px-3 text-[11px] font-semibold text-subtle tracking-wider whitespace-nowrap">
+                Date
+              </TableHead>
+              <TableHead className="text-left py-3 px-3 text-[11px] font-semibold text-subtle tracking-wider whitespace-nowrap">
                 Type
               </TableHead>
               <TableHead className="text-left py-3 px-3 text-[11px] font-semibold text-subtle tracking-wider rounded-tr-xl whitespace-nowrap">
@@ -414,6 +429,10 @@ const InfoGatheringRow = ({ record, isExpanded, onToggle, onViewDetails }: InfoG
       </TableCell>
       <TableCell className="py-4 px-3">
         <span className="text-sm font-medium text-heading">{formatDuration(record.callDuration)}</span>
+      </TableCell>
+      <TableCell className="py-4 px-3 whitespace-nowrap">
+        <span className="block text-sm font-medium text-heading">{formatRecordDate(record.initiatedAt || record.createdAt).date}</span>
+        <span className="block text-xs text-subtle leading-tight">{formatRecordDate(record.initiatedAt || record.createdAt).time}</span>
       </TableCell>
       <TableCell className="py-4 px-3">
         <span className={cn('inline-flex px-2.5 py-1 text-xs font-medium rounded-lg', GATHERING_TYPE_STYLES[record.gatheringType] || 'bg-gray-50 text-gray-600')}>
