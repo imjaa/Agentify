@@ -42,7 +42,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
     const barrierxLoginResponse = await barrierxService.login(email, password);
 
     if (!barrierxLoginResponse || !barrierxLoginResponse.ok) {
-      res.status(401).json({ error: 'Invalid credentials' });
+      res.status(401).json({ error: 'Invalid email or password.' });
       return;
     }
 

@@ -20,6 +20,7 @@ import { useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
 import * as meetingService from '../services/meetingService';
 import * as userService from '../services/userService';
+import { getApiErrorMessage } from '../utils/errorUtils';
 import { Meeting } from '../types';
 import LogsOverview from './Admin/LogsOverview';
 import CallsLog from './Admin/CallsLog';
@@ -95,7 +96,7 @@ const MeetingsPage: React.FC = () => {
         setTotalUsers(response.totalUsers);
       }
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Failed to load meetings');
+      setError(getApiErrorMessage(err, 'Failed to load meetings'));
     } finally {
       setLoading(false);
     }
@@ -116,7 +117,7 @@ const MeetingsPage: React.FC = () => {
       const response = await userService.toggleAutomation(checked);
       setIsEnabled(response.isEnabled);
     } catch (err: any) {
-      alert(err.response?.data?.error || 'Failed to update automation settings');
+      toast.error(getApiErrorMessage(err, 'Failed to update automation settings'));
     } finally {
       setToggleLoading(false);
     }
@@ -197,7 +198,7 @@ const MeetingsPage: React.FC = () => {
       closeConfirmation();
     } catch (err: any) {
       toast.error('Failed to trigger call', {
-        description: err.response?.data?.error || 'An unexpected error occurred',
+        description: getApiErrorMessage(err, 'An unexpected error occurred'),
       });
     } finally {
       setCallLoading(false);

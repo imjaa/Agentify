@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Loader2, XCircle } from 'lucide-react';
 import * as billingService from '@/services/billingService';
+import { getApiErrorMessage } from '@/utils/errorUtils';
 import { GeometricX } from '../components/phone-slides/GeometricX';
 
 type Status = 'loading' | 'success' | 'error';
@@ -46,10 +47,10 @@ export default function ConfirmationStep() {
           setStatus('error');
           setErrorMsg('Payment was not completed. Please try again.');
         }
-      } catch {
+      } catch (err) {
         if (cancelled) return;
         setStatus('error');
-        setErrorMsg('Failed to verify payment. Please contact support.');
+        setErrorMsg(getApiErrorMessage(err, 'Failed to verify payment. Please contact support.'));
       }
     };
 

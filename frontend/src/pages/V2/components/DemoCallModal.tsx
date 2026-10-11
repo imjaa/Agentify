@@ -7,6 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { PhoneInput } from '@/components/ui/phone-input';
 import { triggerDemoCall } from '@/services/demoCallService';
 import { getUser } from '@/services/authService';
+import { getApiErrorMessage } from '@/utils/errorUtils';
 
 interface DemoCallModalProps {
   isOpen: boolean;
@@ -66,11 +67,7 @@ const DemoCallModal = ({ isOpen, onClose, onSuccess }: DemoCallModalProps) => {
       onClose();
       onSuccess?.();
     } catch (err: any) {
-      const errorMsg =
-        err?.response?.data?.details ||
-        err?.response?.data?.error ||
-        err?.message ||
-        'Failed to initiate demo call';
+      const errorMsg = getApiErrorMessage(err, 'Failed to initiate demo call');
       toast.error(errorMsg);
     } finally {
       setLoading(false);

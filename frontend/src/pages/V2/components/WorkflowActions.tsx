@@ -7,6 +7,7 @@ import type { WorkflowExecStatus } from './AddWorkflowModal';
 import { useTenant } from '@/contexts/TenantContext';
 import { getPersistedWorkflowExec, clearWorkflowExec } from './AddWorkflowModal';
 import { isSuperAdmin } from '@/services/authService';
+import { getApiErrorMessage } from '@/utils/errorUtils';
 import DemoCallModal from './DemoCallModal';
 
 export interface JobStatus {
@@ -343,10 +344,10 @@ const WorkflowActions = ({ onAddWorkflow, onJobStatusChange, onViewWorkflowExec,
         toast.success(`${label} started!`);
         setTimeout(fetchJobStatus, 1000);
       }
-    } catch {
+    } catch (err: unknown) {
       clearPersistedJob();
       setJobStatus(prev => prev ? { ...prev, isRunning: false } : null);
-      toast.error('Failed to start calls');
+      toast.error(getApiErrorMessage(err, 'Failed to start calls'));
     } finally {
       setTriggeringType(null);
     }
@@ -377,12 +378,12 @@ const WorkflowActions = ({ onAddWorkflow, onJobStatusChange, onViewWorkflowExec,
         toast.success('Calls stopped');
         await fetchJobStatus();
       }
-    } catch {
+    } catch (err: unknown) {
       setJobStatus(prev => prev ? { ...prev, isRunning: true } : null);
       if (jobStatusRef.current?.type) {
         persistRunningJob(jobStatusRef.current.type, jobStatusRef.current.startedAt || new Date().toISOString());
       }
-      toast.error('Failed to stop calls');
+      toast.error(getApiErrorMessage(err, 'Failed to stop calls'));
     } finally {
       setIsStopping(false);
     }

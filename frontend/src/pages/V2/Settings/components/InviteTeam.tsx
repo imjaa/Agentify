@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/select';
 
 import api from '@/services/api';
+import { getApiErrorMessage } from '@/utils/errorUtils';
 
 type InviteRole = 'READ_ONLY' | 'EDITOR' | 'ADMIN';
 
@@ -83,9 +84,7 @@ const InviteTeam = () => {
       }
     } catch (err) {
       console.error('Failed to send invites:', err);
-      const message =
-        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
-        'Failed to send invites';
+      const message = getApiErrorMessage(err, 'Failed to send invites');
       toast.error(message);
     } finally {
       setSending(false);

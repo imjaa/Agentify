@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { Switch } from '@/components/ui/switch';
 
 import api from '@/services/api';
+import { getApiErrorMessage } from '@/utils/errorUtils';
 
 interface AppItem {
   providerId: string;
@@ -56,9 +57,7 @@ const ConnectAccount = ({ connectedProviders, setConnectedProviders, loading }: 
       );
     } catch (err) {
       console.error('Failed to toggle integration:', err);
-      const message =
-        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
-        'Failed to update integration';
+      const message = getApiErrorMessage(err, 'Failed to update integration');
       toast.error(message);
       setConnectedProviders((prev) => {
         const next = new Set(prev);
