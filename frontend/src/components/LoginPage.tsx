@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as authService from '../services/authService';
 import { useAuth } from '../contexts/AuthContext';
+import { getApiErrorMessage } from '../utils/errorUtils';
 import { Card, CardContent } from './ui/card';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
@@ -58,11 +59,7 @@ const LoginPage: React.FC = () => {
         setError('Login failed. Please try again.');
       }
     } catch (err: any) {
-      if (!err?.response || err.code === 'ERR_NETWORK' || [502, 503, 504].includes(err.response?.status)) {
-        setError('The server could not be reached. Try again later!');
-      } else {
-        setError(err.response?.data?.error || 'Invalid email or password. Please try again.');
-      }
+      setError(getApiErrorMessage(err, 'Invalid email or password. Please try again.'));
     } finally {
       setLoading(false);
     }

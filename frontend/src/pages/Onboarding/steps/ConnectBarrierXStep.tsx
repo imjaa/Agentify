@@ -8,6 +8,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Card, CardContent } from '@/components/ui/card';
 import { ArrowRight, ArrowLeft, AlertCircle, Eye, EyeOff, Loader2 } from 'lucide-react';
 import * as authService from '@/services/authService';
+import { getApiErrorMessage } from '@/utils/errorUtils';
 
 export default function ConnectBarrierXStep() {
   const { state, setBarrierXConnected, setCurrentStep } = useOnboarding();
@@ -35,11 +36,7 @@ export default function ConnectBarrierXStep() {
         setError('Connection failed. Please check your credentials.');
       }
     } catch (err: any) {
-      if (!err?.response || err.code === 'ERR_NETWORK' || [502, 503, 504].includes(err.response?.status)) {
-        setError('The server could not be reached. Try again later!');
-      } else {
-        setError(err.response?.data?.error || 'Invalid email or password. Please try again.');
-      }
+      setError(getApiErrorMessage(err, 'Invalid email or password. Please try again.'));
     } finally {
       setLoading(false);
     }
