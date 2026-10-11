@@ -35,7 +35,11 @@ export default function ConnectBarrierXStep() {
         setError('Connection failed. Please check your credentials.');
       }
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Invalid credentials. Please try again.');
+      if (!err?.response || err.code === 'ERR_NETWORK' || [502, 503, 504].includes(err.response?.status)) {
+        setError('The server could not be reached. Try again later!');
+      } else {
+        setError(err.response?.data?.error || 'Invalid email or password. Please try again.');
+      }
     } finally {
       setLoading(false);
     }

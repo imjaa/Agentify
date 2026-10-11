@@ -98,7 +98,7 @@ app.post('/api/docs/auth', (req: Request, res: Response) => {
     });
     return res.json({ success: true });
   }
-  return res.status(401).json({ error: 'Invalid credentials' });
+  return res.status(401).json({ error: 'Invalid email or password.' });
 });
 
 app.get('/api/docs/auth/check', (req: Request, res: Response) => {
