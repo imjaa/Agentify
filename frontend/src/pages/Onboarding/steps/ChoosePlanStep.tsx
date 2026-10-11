@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { ArrowLeft, Check, CreditCard, Loader2, ExternalLink } from 'lucide-react';
 import * as billingService from '@/services/billingService';
+import { getApiErrorMessage } from '@/utils/errorUtils';
 
 const PLANS = [
   {
@@ -94,7 +95,7 @@ export default function ChoosePlanStep() {
         setError('Failed to create checkout session. Please try again.');
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to start checkout. Please try again.';
+      const msg = getApiErrorMessage(err, 'Failed to start checkout. Please try again.');
       setError(msg);
       setLoading(false);
     }

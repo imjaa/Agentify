@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/select';
 import { ArrowRight, Loader2 } from 'lucide-react';
 import { saveOnboardingProfile } from '@/services/billingService';
+import { getApiErrorMessage } from '@/utils/errorUtils';
 
 const BUSINESS_TYPES = [
   'B2B SaaS',
@@ -75,7 +76,7 @@ export default function BusinessInfoStep() {
       });
       setCurrentStep(1);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to save profile. Please try again.';
+      const msg = getApiErrorMessage(err, 'Failed to save profile. Please try again.');
       setError(msg);
     } finally {
       setSaving(false);
