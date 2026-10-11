@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 
 import api from '@/services/api';
+import { getApiErrorMessage } from '@/utils/errorUtils';
 
 const RESYNC_COOLDOWN_MS = 60000; // 60 seconds
 
@@ -47,9 +48,7 @@ const HubSpotDataSync = () => {
       }
     } catch (err) {
       console.error('Failed to resync HubSpot:', err);
-      const message =
-        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
-        'Failed to start HubSpot resync. Please try again later.';
+      const message = getApiErrorMessage(err, 'Failed to start HubSpot resync. Please try again later.');
       toast.error(message);
     } finally {
       setResyncing(false);
