@@ -30,9 +30,9 @@ export function getApiErrorMessage(err: unknown, defaultFallback: string): strin
   }
 
   const data = axiosErr.response?.data;
+  if (data?.details && typeof data.details === 'string') return data.details;
   if (data?.error && typeof data.error === 'string') return data.error;
   if (data?.message && typeof data.message === 'string') return data.message;
-  if (data?.details && typeof data.details === 'string') return data.details;
 
   return defaultFallback;
 }
