@@ -54,6 +54,7 @@ import {
 import { toast } from 'sonner';
 import * as dealService from '../../services/dealService';
 import { Deal, GatheringType } from '../../services/dealService';
+import { getApiErrorMessage } from '../../utils/errorUtils';
 import { MetricCard } from '../User/Logs/components/AnalyticsCharts';
 import { Card } from '../../components/ui/card';
 import { Skeleton } from '../../components/ui/skeleton';
@@ -136,7 +137,7 @@ const ClientsDeals: React.FC = () => {
         toast.error('Failed to trigger call', { description: result.error || 'Unknown error' });
       }
     } catch (err: any) {
-      toast.error('Failed to trigger call', { description: err.response?.data?.message || err.message });
+      toast.error('Failed to trigger call', { description: getApiErrorMessage(err, 'Failed to trigger call') });
     } finally {
       setTriggeringDeal(null);
     }

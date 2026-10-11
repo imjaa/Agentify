@@ -40,6 +40,7 @@ import {
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import api from '@/services/api';
+import { getApiErrorMessage } from '@/utils/errorUtils';
 import { toast } from 'sonner';
 import { DEAL_STAGES } from '@/config/dealStages';
 import { useTenantDeals, type TenantDeal } from '@/hooks/useTenantDeals';
@@ -482,14 +483,14 @@ const AddWorkflowModal = ({ onClose, activeExecution, onExecutionChange }: AddWo
         setStep('approval');
       }
     } catch (err: any) {
-      const msg = err.response?.data?.error || err.message;
+      const msg = getApiErrorMessage(err, 'Failed to process your request.');
       setStep('prompt');
       if (msg.includes('security') || msg.includes('injection')) {
         setError({ title: 'Your prompt contains potentially unsafe content.', suggestion: 'Try rephrasing your request in simpler terms.' });
       } else if (msg.includes('timeout')) {
         setError({ title: 'The AI is taking too long to process.', suggestion: 'Try a shorter, more specific prompt.' });
       } else {
-        setError({ title: 'Failed to process your request.', suggestion: msg || 'Please try again or use a different prompt.' });
+        setError({ title: 'Failed to process your request.', suggestion: msg });
       }
     }
   };
@@ -535,11 +536,11 @@ const AddWorkflowModal = ({ onClose, activeExecution, onExecutionChange }: AddWo
       setStep('live-progress');
     } catch (err: any) {
       const isWarning = err.response?.status === 409 || err.response?.data?.warning;
-      const msg = err.response?.data?.error || err.message;
+      const msg = getApiErrorMessage(err, 'Failed to start the workflow.');
       setStep('approval');
       setError({
         title: isWarning ? 'Outside calling hours' : 'Failed to start the workflow.',
-        suggestion: msg || 'Please try again.',
+        suggestion: msg,
       });
       setSubsteps((prev) => ({
         ...prev,
