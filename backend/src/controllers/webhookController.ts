@@ -1546,13 +1546,20 @@ function detectVoicemailFromWebhook(data: any): { detected: boolean; reason?: st
   const metadata = data?.metadata || {};
   const terminationReason: string = (metadata.termination_reason || '').toLowerCase();
 
+  // 1. ElevenLabs features_usage or direct voicemail_detection flag (most reliable)
+  if (metadata?.features_usage?.voicemail_detection?.used === true) {
+    return { detected: true, reason: 'features_usage.voicemail_detection.used=true' };
+  }
   if (metadata?.voicemail_detection?.used === true) {
     return { detected: true, reason: 'voicemail_detection.used=true' };
   }
+
+  // 2. Termination reason explicitly mentioning voicemail
   if (terminationReason.includes('voicemail')) {
     return { detected: true, reason: `termination_reason="${metadata.termination_reason}"` };
   }
 
+  // 3. Tool calls in metadata or top-level payload
   const toolCalls: any[] = Array.isArray(metadata?.tool_calls)
     ? metadata.tool_calls
     : Array.isArray(data?.tool_calls)
@@ -1564,6 +1571,23 @@ function detectVoicemailFromWebhook(data: any): { detected: boolean; reason?: st
     if (tc?.tool_name === 'voicemail_detection' && tc?.tool_has_been_called === true) {
       return { detected: true, reason: 'tool_calls.voicemail_detection' };
     }
+  }
+
+  // 4. Transcript entries containing voicemail_detection tool calls or results
+  const transcript: any[] = Array.isArray(data?.transcript) ? data.transcript : [];
+  for (const entry of transcript) {
+    const hasToolCall =
+      entry?.tool_calls?.some((tc: any) => tc?.tool_name === 'voicemail_detection') ||
+      entry?.tool_results?.some((tr: any) => tr?.tool_name === 'voicemail_detection');
+    if (hasToolCall) {
+      return { detected: true, reason: 'transcript.tool_calls.voicemail_detection' };
+    }
+  }
+
+  // 5. Analysis title explicitly flagged as voicemail
+  const callSummaryTitle = (data?.analysis?.call_summary_title || '').toLowerCase();
+  if (callSummaryTitle.includes('voicemail')) {
+    return { detected: true, reason: 'call_summary_title contains voicemail' };
   }
 
   return { detected: false };
