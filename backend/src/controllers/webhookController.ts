@@ -355,6 +355,9 @@ export const handleElevenLabsWebhook = async (req: Request, res: Response): Prom
       `${entry.role}: ${entry.message}`
     ).join('\n');
 
+    // Check if voicemail was detected
+    const voicemail = detectVoicemailFromWebhook(data);
+
     // Create note in HubSpot via BarrierX.
     //
     // NL-workflow calls skip this generic note path — the dedicated write-back
@@ -362,6 +365,8 @@ export const handleElevenLabsWebhook = async (req: Request, res: Response): Prom
     // and is gated behind `WORKFLOW_WRITEBACK_ENABLED`.
     if (isNlWorkflowCall) {
       console.log('⏭️  Skipping generic note creation for NL workflow — write-back service owns this.');
+    } else if (voicemail.detected) {
+      console.log(`ℹ️  Voicemail detected (${voicemail.reason}) — skipping note write to HubSpot via BarrierX.`);
     } else if (dealId && tenantSlug && hubspotOwnerId) {
       console.log('\n📝 Creating note in HubSpot via BarrierX...');
 
@@ -511,16 +516,30 @@ Timestamp: ${new Date(event_timestamp * 1000).toISOString()}
 
     // Log note creation as CRM action — skipped for NL workflow calls and demo calls
     if (!isNlWorkflowCall && !isAgentXDemoCall && dealId && tenantSlug && hubspotOwnerId) {
-      await loggingService.logCrmAction({
-        actionType: 'NOTE',
-        conversationId: conversationId,
-        dealId: dealId,
-        tenantSlug: tenantSlug,
-        ownerId: hubspotOwnerId,
-        title: callSummaryTitle,
-        body: transcriptSummary,
-        status: 'SUCCESS',
-      });
+      if (voicemail.detected) {
+        await loggingService.logCrmAction({
+          actionType: 'NOTE',
+          conversationId: conversationId,
+          dealId: dealId,
+          tenantSlug: tenantSlug,
+          ownerId: hubspotOwnerId,
+          title: callSummaryTitle || 'Voicemail Detected',
+          body: transcriptSummary,
+          status: 'SKIPPED',
+          errorMessage: 'Voicemail detected — skipped writing note to HubSpot',
+        });
+      } else {
+        await loggingService.logCrmAction({
+          actionType: 'NOTE',
+          conversationId: conversationId,
+          dealId: dealId,
+          tenantSlug: tenantSlug,
+          ownerId: hubspotOwnerId,
+          title: callSummaryTitle,
+          body: transcriptSummary,
+          status: 'SUCCESS',
+        });
+      }
     }
 
     console.log('✅ Webhook processed successfully\n');
@@ -531,7 +550,7 @@ Timestamp: ${new Date(event_timestamp * 1000).toISOString()}
       callType,
       conversationId,
       dealId,
-      noteCreated: !!dealId,
+      noteCreated: !!dealId && !voicemail.detected,
     });
 
   } catch (error: any) {

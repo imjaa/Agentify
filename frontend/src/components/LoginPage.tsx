@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as authService from '../services/authService';
 import { useAuth } from '../contexts/AuthContext';
@@ -38,6 +38,13 @@ const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const [showPassword, setShowPassword] = useState(false);
   const { login: authLogin } = useAuth();
+
+  // Ensure fields are clean whenever landing on login page (e.g. after logout)
+  useEffect(() => {
+    setEmail('');
+    setPassword('');
+    setError('');
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -131,7 +138,7 @@ const LoginPage: React.FC = () => {
               </div>
 
               {/* Form */}
-              <form onSubmit={handleSubmit} className="space-y-4 2xl:space-y-5">
+              <form onSubmit={handleSubmit} autoComplete="off" className="space-y-4 2xl:space-y-5">
                 <div className="space-y-1.5">
                   <Label htmlFor="email" className="text-body dark:text-foreground font-medium text-sm">
                     Email Address
@@ -140,6 +147,7 @@ const LoginPage: React.FC = () => {
                     id="email"
                     type="email"
                     required
+                    autoComplete="off"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@barrierx.ai"
@@ -156,6 +164,7 @@ const LoginPage: React.FC = () => {
                       id="password"
                       type={showPassword ? 'text' : 'password'}
                       required
+                      autoComplete="new-password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="Enter your password"

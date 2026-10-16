@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useOnboarding } from '@/contexts/OnboardingContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { Input } from '@/components/ui/input';
@@ -18,6 +18,12 @@ export default function ConnectBarrierXStep() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    setEmail('');
+    setPassword('');
+    setError('');
+  }, []);
 
   const isConnected = state.barrierxConnected || isAuthenticated;
 
@@ -135,12 +141,13 @@ export default function ConnectBarrierXStep() {
                 </div>
               </div>
 
-              <form onSubmit={handleConnect} className="space-y-4">
+              <form onSubmit={handleConnect} autoComplete="off" className="space-y-4">
                 <div className="space-y-2">
                   <Label className="text-body dark:text-foreground font-medium text-sm">Email</Label>
                   <Input
                     type="email"
                     required
+                    autoComplete="off"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@company.com"
@@ -154,6 +161,7 @@ export default function ConnectBarrierXStep() {
                     <Input
                       type={showPassword ? 'text' : 'password'}
                       required
+                      autoComplete="new-password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="Enter your password"
