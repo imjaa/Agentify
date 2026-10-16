@@ -355,6 +355,9 @@ export const handleElevenLabsWebhook = async (req: Request, res: Response): Prom
       `${entry.role}: ${entry.message}`
     ).join('\n');
 
+    // Check if voicemail was detected
+    const voicemail = detectVoicemailFromWebhook(data);
+
     // Create note in HubSpot via BarrierX.
     //
     // NL-workflow calls skip this generic note path — the dedicated write-back
@@ -362,6 +365,8 @@ export const handleElevenLabsWebhook = async (req: Request, res: Response): Prom
     // and is gated behind `WORKFLOW_WRITEBACK_ENABLED`.
     if (isNlWorkflowCall) {
       console.log('⏭️  Skipping generic note creation for NL workflow — write-back service owns this.');
+    } else if (voicemail.detected) {
+      console.log(`ℹ️  Voicemail detected (${voicemail.reason}) — skipping note write to HubSpot via BarrierX.`);
     } else if (dealId && tenantSlug && hubspotOwnerId) {
       console.log('\n📝 Creating note in HubSpot via BarrierX...');
 
