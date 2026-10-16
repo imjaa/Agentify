@@ -48,6 +48,7 @@ const UserCrmActionsLog: React.FC = () => {
       case 'FAILED': return 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-200';
       case 'PENDING': return 'bg-yellow-500/10 text-yellow-600 dark:text-yellow-400 border-yellow-200';
       case 'RUNNING': return 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-200';
+      case 'SKIPPED': return 'bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-200';
       default: return 'bg-gray-500/10 text-gray-600 dark:text-gray-400 border-gray-200';
     }
   };
@@ -57,6 +58,7 @@ const UserCrmActionsLog: React.FC = () => {
       case 'SUCCESS': return <CheckCircle2 className="w-4 h-4" />;
       case 'FAILED': return <XCircle className="w-4 h-4" />;
       case 'PENDING': case 'RUNNING': return <Clock className="w-4 h-4" />;
+      case 'SKIPPED': return <AlertCircle className="w-4 h-4" />;
       default: return <AlertCircle className="w-4 h-4" />;
     }
   };

@@ -106,6 +106,7 @@ const CrmActionsLog: React.FC = () => {
       case 'SUCCESS': return { badgeColor: 'bg-green-500/10 text-green-700 dark:text-green-400 border-green-200 dark:border-green-500/30', icon: CheckCircle2 };
       case 'FAILED': return { badgeColor: 'bg-red-500/10 text-red-700 dark:text-red-400 border-red-200 dark:border-red-500/30', icon: XCircle };
       case 'PENDING': return { badgeColor: 'bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border-yellow-200 dark:border-yellow-500/30', icon: Clock };
+      case 'SKIPPED': return { badgeColor: 'bg-slate-500/10 text-slate-700 dark:text-slate-400 border-slate-200 dark:border-slate-500/30', icon: AlertCircle };
       default: return { badgeColor: 'bg-gray-500/10 text-gray-700 dark:text-gray-400 border-gray-200 dark:border-gray-500/30', icon: AlertCircle };
     }
   };

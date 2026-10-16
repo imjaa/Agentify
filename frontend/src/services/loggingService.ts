@@ -61,7 +61,7 @@ export interface CallLog {
 export interface ActivityLog {
     id: string;
     activityType: string;
-    status: 'PENDING' | 'RUNNING' | 'SUCCESS' | 'FAILED' | 'CANCELLED';
+    status: 'PENDING' | 'RUNNING' | 'SUCCESS' | 'FAILED' | 'CANCELLED' | 'SKIPPED';
     userId?: string;
     userName?: string;
     userEmail?: string;
@@ -113,7 +113,7 @@ export interface WebhookLog {
     eventType: string;
     conversationId?: string;
     agentId?: string;
-    status: 'PENDING' | 'RUNNING' | 'SUCCESS' | 'FAILED' | 'CANCELLED';
+    status: 'PENDING' | 'RUNNING' | 'SUCCESS' | 'FAILED' | 'CANCELLED' | 'SKIPPED';
     processingTime?: number;
     errorMessage?: string;
     payload: any;
@@ -126,7 +126,7 @@ export interface WebhookLog {
 export interface SchedulerLog {
     id: string;
     jobType: 'MEETING_AUTOMATION' | 'CLEANUP' | 'RETRY' | 'HEALTH_CHECK';
-    status: 'PENDING' | 'RUNNING' | 'SUCCESS' | 'FAILED' | 'CANCELLED';
+    status: 'PENDING' | 'RUNNING' | 'SUCCESS' | 'FAILED' | 'CANCELLED' | 'SKIPPED';
     totalUsers?: number;
     preCallsTriggered?: number;
     postCallsTriggered?: number;
@@ -149,7 +149,7 @@ export interface CrmActionLog {
     entityId?: string;
     title?: string;
     body?: string;
-    status: 'PENDING' | 'RUNNING' | 'SUCCESS' | 'FAILED' | 'CANCELLED';
+    status: 'PENDING' | 'RUNNING' | 'SUCCESS' | 'FAILED' | 'CANCELLED' | 'SKIPPED';
     errorMessage?: string;
     metadata?: any;
     createdAt: string;

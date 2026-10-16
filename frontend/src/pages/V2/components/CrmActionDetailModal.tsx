@@ -31,6 +31,7 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; 
   PENDING: { label: 'Pending', color: 'text-amber-600', bg: 'bg-amber-50 border-amber-200', icon: Clock },
   RUNNING: { label: 'Running', color: 'text-blue-600', bg: 'bg-blue-50 border-blue-200', icon: Clock },
   CANCELLED: { label: 'Cancelled', color: 'text-gray-600', bg: 'bg-gray-50 border-gray-200', icon: AlertCircle },
+  SKIPPED: { label: 'Skipped', color: 'text-slate-600', bg: 'bg-slate-50 border-slate-200', icon: AlertCircle },
 };
 
 const formatDateTime = (ts: string) =>
