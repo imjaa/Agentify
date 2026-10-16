@@ -516,16 +516,30 @@ Timestamp: ${new Date(event_timestamp * 1000).toISOString()}
 
     // Log note creation as CRM action — skipped for NL workflow calls and demo calls
     if (!isNlWorkflowCall && !isAgentXDemoCall && dealId && tenantSlug && hubspotOwnerId) {
-      await loggingService.logCrmAction({
-        actionType: 'NOTE',
-        conversationId: conversationId,
-        dealId: dealId,
-        tenantSlug: tenantSlug,
-        ownerId: hubspotOwnerId,
-        title: callSummaryTitle,
-        body: transcriptSummary,
-        status: 'SUCCESS',
-      });
+      if (voicemail.detected) {
+        await loggingService.logCrmAction({
+          actionType: 'NOTE',
+          conversationId: conversationId,
+          dealId: dealId,
+          tenantSlug: tenantSlug,
+          ownerId: hubspotOwnerId,
+          title: callSummaryTitle || 'Voicemail Detected',
+          body: transcriptSummary,
+          status: 'SKIPPED',
+          errorMessage: 'Voicemail detected — skipped writing note to HubSpot',
+        });
+      } else {
+        await loggingService.logCrmAction({
+          actionType: 'NOTE',
+          conversationId: conversationId,
+          dealId: dealId,
+          tenantSlug: tenantSlug,
+          ownerId: hubspotOwnerId,
+          title: callSummaryTitle,
+          body: transcriptSummary,
+          status: 'SUCCESS',
+        });
+      }
     }
 
     console.log('✅ Webhook processed successfully\n');
@@ -536,7 +550,7 @@ Timestamp: ${new Date(event_timestamp * 1000).toISOString()}
       callType,
       conversationId,
       dealId,
-      noteCreated: !!dealId,
+      noteCreated: !!dealId && !voicemail.detected,
     });
 
   } catch (error: any) {

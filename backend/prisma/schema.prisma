@@ -747,6 +747,7 @@ enum Status {
   SUCCESS
   FAILED
   CANCELLED
+  SKIPPED
 }
 
 enum CallType {
